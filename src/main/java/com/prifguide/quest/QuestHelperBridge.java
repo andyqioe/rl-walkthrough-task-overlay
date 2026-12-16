@@ -4,10 +4,12 @@ import com.prifguide.data.Waypoint;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
+import net.runelite.api.Client;
 import net.runelite.api.Quest;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.util.Text;
@@ -17,7 +19,9 @@ public final class QuestHelperBridge {
     public static final String PLUGIN = "com.questhelper.QuestHelperPlugin";
     private static final Set<String> GETTERS = Set.of("getQuestManager", "getSelectedQuest", "getCurrentStep", "getActiveStep",
         "getDisplayedQuestName", "getOverlayText", "getText", "getWorldTooltipText",
-        "getDefinedPoint", "getWorldPoint", "isInCutscene", "isAllowInCutscene");
+        "getDefinedPoint", "getWorldPoint", "isInCutscene", "isAllowInCutscene",
+        "getRequirements", "getItemRequirements", "getPanels", "getHideCondition", "getDisplayText",
+        "isActualItem", "mustBeEquipped", "getLogicType");
     private static final Pattern BREAKS = Pattern.compile("(?i)<br\\s*/?>");
     private static final Pattern SPACES = Pattern.compile("[\\s\\u00a0]+");
 
@@ -29,8 +33,7 @@ public final class QuestHelperBridge {
             for (Class<?> c = type; c != null; c = c.getSuperclass()) {
                 if (!Modifier.isPublic(c.getModifiers())) continue;
                 for (Method method : c.getMethods()) {
-                    if (method.getParameterCount() == 0 && GETTERS.contains(method.getName())
-                        && !Modifier.isStatic(method.getModifiers())
+                    if (supported(method) && !Modifier.isStatic(method.getModifiers())
                         && Modifier.isPublic(method.getDeclaringClass().getModifiers()))
                         methods.putIfAbsent(method.getName(), method);
                 }
@@ -39,7 +42,19 @@ public final class QuestHelperBridge {
         }
     };
 
-    private QuestHelperBridge() {}
+    private static boolean supported(Method method) {
+        if (method.getParameterCount() == 0) return GETTERS.contains(method.getName());
+        if (method.getParameterCount() != 1) return false;
+        Class<?> argument = method.getParameterTypes()[0];
+        if (method.getName().equals("contains")) return argument.getName().equals("com.questhelper.steps.QuestStep");
+        return argument == Client.class && (method.getName().equals("check") || method.getName().equals("shouldDisplayText"));
+    }
+
+    private final QuestItems items;
+
+    public QuestHelperBridge(Client client) {
+        items = new QuestItems(client);
+    }
 
     /** Called only on a player selection. Use the helper instance initialized by its own plugin. */
     public static boolean start(Object plugin, Quest quest) throws ReflectiveOperationException {
@@ -87,7 +102,12 @@ public final class QuestHelperBridge {
     }
 
     public static QuestGuidance read(Object plugin) throws ReflectiveOperationException {
+        return new QuestHelperBridge(null).read(plugin, true);
+    }
+
+    public QuestGuidance read(Object plugin, boolean includeItems) throws ReflectiveOperationException {
         Object quest = call(plugin, "getSelectedQuest");
+        if (quest == null || !includeItems) items.clear();
         if (quest == null) return null;
         Object root = call(quest, "getCurrentStep");
         Object step = call(root, "getActiveStep");
@@ -104,7 +124,8 @@ public final class QuestHelperBridge {
         if (instruction.isEmpty()) instruction = "See Quest Helper for this step.";
         boolean cutscene = Boolean.TRUE.equals(call(plugin, "isInCutscene"))
             && !Boolean.TRUE.equals(call(step, "isAllowInCutscene"));
-        return new QuestGuidance(name, instruction, cutscene ? null : target(step, name));
+        return new QuestGuidance(name, instruction, cutscene ? null : target(step, name),
+            includeItems ? items.read(quest, root, step) : List.of());
     }
 
     private static Waypoint target(Object step, String name) throws ReflectiveOperationException {
@@ -134,15 +155,15 @@ public final class QuestHelperBridge {
         return text.toString();
     }
 
-    private static String clean(Object value) {
+    static String clean(Object value) {
         if (!(value instanceof String)) return "";
         String text = Text.removeTags(BREAKS.matcher((String) value).replaceAll(" "));
         return SPACES.matcher(text).replaceAll(" ").trim();
     }
 
-    private static Object call(Object source, String name) throws ReflectiveOperationException {
+    static Object call(Object source, String name, Object... args) throws ReflectiveOperationException {
         if (source == null) return null;
         Method method = API.get(source.getClass()).get(name);
-        return method == null ? null : method.invoke(source);
+        return method == null ? null : method.invoke(source, args);
     }
 }

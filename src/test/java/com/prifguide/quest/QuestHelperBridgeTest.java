@@ -1,6 +1,7 @@
 package com.prifguide.quest;
 
 import java.util.List;
+import net.runelite.api.Client;
 import net.runelite.api.coords.WorldPoint;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,6 +25,8 @@ class QuestHelperBridgeTest {
 
     public static class Quest {
         Step current = new Step();
+        List<?> items;
+        public List<?> getItemRequirements() { return items; }
         public String getDisplayedQuestName() { return "Cook's Assistant"; }
         public Step getCurrentStep() { return current; }
     }
@@ -40,12 +43,68 @@ class QuestHelperBridgeTest {
 
     public static class Detailed extends Step {
         WorldPoint target = KITCHEN;
+        List<?> requirements;
+        public List<?> getRequirements() { return requirements; }
         public Detailed getDefinedPoint() { return this; }
         public WorldPoint getWorldPoint() { return target; }
         public String getWorldTooltipText() { return "<col=ffffff>Cook</col>"; }
     }
 
+    public static class Item {
+        final String text;
+        boolean hidden, equipped, met;
+        Item(String text) { this.text = text; }
+        public String getDisplayText() { return text; }
+        public boolean mustBeEquipped() { return equipped; }
+        public boolean isActualItem() { return true; }
+        public boolean shouldDisplayText(Client client) { return !hidden; }
+        public boolean check(Client client) { return met; }
+    }
+
     private final Plugin plugin = new Plugin();
+
+    @Test void stepItemsTakePriorityAndRefreshWithoutCarryingOverOldChecks() throws Exception {
+        Detailed step = new Detailed();
+        Item gloves = new Item("1 x <col=ffffff>Gloves</col>");
+        gloves.equipped = true;
+        Item egg = new Item("1 x Egg");
+        plugin.selected.items = List.of(egg, gloves);
+        step.requirements = List.of(new Object(), gloves);
+        plugin.selected.current.active = step;
+        QuestHelperBridge bridge = new QuestHelperBridge(null);
+        QuestGuidance first = bridge.read(plugin, true);
+        assertEquals(2, first.items.size());
+        assertEquals("1 x Gloves (equip)", first.items.get(0).label);
+        assertEquals(QuestItem.Scope.STEP, first.items.get(0).scope);
+        assertEquals(QuestItem.Status.MISSING, first.items.get(0).status);
+        assertEquals(QuestItem.Scope.QUEST, first.items.get(1).scope);
+        egg.hidden = true;
+        gloves.met = true;
+        QuestGuidance updated = bridge.read(plugin, true);
+        assertEquals(1, updated.items.size());
+        assertEquals(QuestItem.Status.MET, updated.items.get(0).status);
+        assertEquals(QuestItem.Status.MISSING, first.items.get(0).status);
+        assertThrows(UnsupportedOperationException.class, updated.items::clear);
+        plugin.selected = new Quest();
+        assertTrue(bridge.read(plugin, true).items.isEmpty());
+    }
+
+    @Test void unavailableItemChecksLeaveInstructionsAndNavigationIntact() throws Exception {
+        Detailed step = new Detailed();
+        plugin.selected.current = step;
+        step.requirements = List.of(new Item("Unknown") {
+            @Override public boolean check(Client client) { throw new IllegalStateException(); }
+        }, new Item("Hidden") {
+            @Override public String getDisplayText() { throw new IllegalStateException(); }
+        }, new Item("Some food") {
+            @Override public boolean isActualItem() { return false; }
+        });
+        QuestGuidance live = QuestHelperBridge.read(plugin);
+        assertEquals(2, live.items.size());
+        assertTrue(live.items.stream().allMatch(item -> item.status == QuestItem.Status.UNKNOWN));
+        assertEquals(KITCHEN, live.waypoint.tile);
+        assertEquals("Read the diary.", live.instruction);
+    }
 
     @Test void followsNewLeavesAndMovingTargetsIncludingAnonymousOverrides() throws Exception {
         Step parent = plugin.selected.current;

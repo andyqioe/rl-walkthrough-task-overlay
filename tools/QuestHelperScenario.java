@@ -1,12 +1,17 @@
 import com.prifguide.quest.QuestGuidance;
 import com.prifguide.quest.QuestHelperBridge;
+import com.prifguide.quest.QuestItem;
 import com.prifguide.route.Route;
 import com.prifguide.route.Step;
 import com.questhelper.QuestHelperPlugin;
+import com.questhelper.managers.QuestContainerManager;
 import com.questhelper.managers.QuestManager;
 import com.questhelper.helpers.quests.cooksassistant.CooksAssistant;
 import com.questhelper.questhelpers.QuestHelper;
 import com.questhelper.questinfo.QuestHelperQuest;
+import com.questhelper.requirements.item.ItemRequirement;
+import com.questhelper.requirements.item.ItemRequirements;
+import com.questhelper.requirements.util.LogicType;
 import com.questhelper.steps.ConditionalStep;
 import com.questhelper.steps.DetailedQuestStep;
 import com.questhelper.steps.QuestStep;
@@ -14,6 +19,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import net.runelite.api.Item;
 import net.runelite.api.Quest;
 import net.runelite.api.coords.WorldPoint;
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,6 +78,7 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
             }
         }
         assertEquals(11, count);
+        checkItems();
 
         DetailedQuestStep dialog = new DetailedQuestStep(selected, "Read the dialogue.");
         selected.root = dialog;
@@ -87,6 +94,45 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         assertNull(QuestHelperBridge.read(this));
         checkLaunches();
         return null;
+    }
+
+    private void checkItems() throws Exception {
+        QuestHelperBridge bridge = new QuestHelperBridge(null);
+        QuestStep bucket = selected.getPanels().get(0).getSteps().get(0);
+        selected.root = new Active(selected, bucket);
+        QuestContainerManager.getInventoryData().update(1, new Item[]{new Item(995, 1)});
+        List<QuestItem> first = bridge.read(this, true).items;
+        assertEquals(4, first.size());
+        assertEquals("2 x Coins", first.get(0).label);
+        assertEquals(QuestItem.Scope.STEP, first.get(0).scope);
+        assertEquals(QuestItem.Status.MISSING, first.get(0).status);
+        for (int i = 1; i < first.size(); i++) {
+            assertEquals(QuestItem.Scope.QUEST, first.get(i).scope);
+            assertEquals(selected.getItemRequirements().get(i - 1).getDisplayText(), first.get(i).label);
+        }
+        QuestContainerManager.getInventoryData().update(2, new Item[]{new Item(995, 2), new Item(33089, 1)});
+        List<QuestItem> next = bridge.read(this, true).items;
+        assertEquals(QuestItem.Status.MET, next.get(0).status);
+        assertEquals("1 x Bucket of milk", next.get(3).label);
+        assertEquals(QuestItem.Status.MET, next.get(3).status, "Alternate bucket ID");
+        assertEquals(QuestItem.Status.MISSING, first.get(0).status);
+        assertTrue(bridge.read(this, false).items.isEmpty());
+
+        QuestStep wheat = selected.getPanels().get(2).getSteps().get(0);
+        selected.root = new Active(selected, wheat);
+        QuestItem pot = bridge.read(this, true).items.get(0);
+        assertEquals(QuestItem.Scope.SECTION, pot.scope);
+        assertEquals("1 x Pot", pot.label);
+
+        DetailedQuestStep choice = new DetailedQuestStep(selected, "Choose an ingredient.");
+        choice.addRequirement(new ItemRequirements(LogicType.OR, "",
+            new ItemRequirement("Egg", 1944), new ItemRequirement("Milk", 33089)));
+        selected.root = choice;
+        QuestItem group = bridge.read(this, true).items.get(0);
+        assertEquals("1 x Egg or 1 x Milk", group.label);
+        assertEquals(QuestItem.Status.MET, group.status);
+        choice.hideRequirements = true;
+        assertTrue(bridge.read(this, true).items.stream().allMatch(i -> i.scope == QuestItem.Scope.QUEST));
     }
 
     private void checkLaunches() throws Exception {
