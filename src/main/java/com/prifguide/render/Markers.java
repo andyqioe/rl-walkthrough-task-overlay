@@ -1,15 +1,19 @@
 package com.prifguide.render;
 
 import com.prifguide.data.Waypoint;
+import com.prifguide.render.ui.GlassTheme;
+import com.prifguide.render.ui.Glyph;
 import com.prifguide.render.ui.OverlayStyle;
 import com.prifguide.render.ui.Theme;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.Shape;
+import java.awt.font.FontRenderContext;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.util.List;
 import net.runelite.api.Client;
 import net.runelite.api.DecorativeObject;
@@ -32,13 +36,14 @@ import net.runelite.client.ui.overlay.worldmap.WorldMapPoint;
 import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
 
 public final class Markers extends Overlay {
-    private static final Color TILE_FILL = new Color(97, 227, 197, 51);
+    private static final FontRenderContext LABEL_METRICS = new FontRenderContext(null, true, false);
     private static final Color HULL_FILL = new Color(255, 203, 114, 45);
     private final Client client;
     private final WorldMapPointManager map;
     private final WalkPath pathfinder = new WalkPath();
     private WorldMapPoint pin;
     private View view;
+    private BufferedImage label;
     private List<WorldPoint> trail = List.of();
     private TileObject object;
     private NPC npc;
@@ -61,11 +66,18 @@ public final class Markers extends Overlay {
     }
 
     public void update(View v) {
+        View previous = view;
         view = v;
         object = null;
         npc = null;
         trail = List.of();
         Waypoint waypoint = v == null ? null : v.step.waypoint;
+        // The screen position changes each frame, but the pill only changes with its content or style.
+        if (waypoint == null || !v.show.contains(Display.LABEL)) label = null;
+        else if (label == null || !v.style.equals(previous.style)
+            || !waypoint.label.equals(previous.step.waypoint.label)) {
+            label = labelImage(waypoint.label, v.style);
+        }
         if (pin != null && (waypoint == null || !v.show.contains(Display.MAP)
             || !pin.getWorldPoint().equals(waypoint.tile) || !pin.getTooltip().equals(waypoint.label))) {
             map.remove(pin);
@@ -146,12 +158,13 @@ public final class Markers extends Overlay {
 
     @Override public Dimension render(Graphics2D graphics) {
         if (view == null || (trail.isEmpty() && npc == null && object == null
-            && !view.show.contains(Display.TILE) && !view.show.contains(Display.LABEL)) || !active()) return null;
+            && !view.show.contains(Display.TILE) && label == null) || !active()) return null;
         WorldView world = client.getTopLevelWorldView();
         LocalPoint local = LocalPoint.fromWorld(world, view.step.waypoint.tile);
         if (local == null) return null;
         Graphics2D g = Theme.copy(graphics);
         try {
+            GlassTheme theme = view.style.theme;
             g.setStroke(new BasicStroke(2f));
             for (WorldPoint tile : trail) {
                 LocalPoint loc = LocalPoint.fromWorld(world, tile);
@@ -160,33 +173,46 @@ public final class Markers extends Overlay {
                 if (dot != null) {
                     g.setColor(Theme.INK);
                     g.fillOval(dot.getX() - 4, dot.getY() - 4, 8, 8);
-                    g.setColor(Theme.MINT);
+                    g.setColor(theme.path);
                     g.fillOval(dot.getX() - 3, dot.getY() - 3, 6, 6);
                 }
             }
             if (view.show.contains(Display.TILE)) {
-                Theme.highlight(g, Perspective.getCanvasTilePoly(client, local), TILE_FILL, Theme.MINT);
+                Theme.highlight(g, Perspective.getCanvasTilePoly(client, local), theme.tileFill, theme.path);
             }
             Theme.highlight(g, hull(), HULL_FILL, Theme.GOLD);
-            if (view.show.contains(Display.LABEL)) {
+            if (label != null) {
                 Point p = Perspective.localToCanvas(client, local, world.getPlane(), 55);
-                if (p != null) drawLabel(g, view.step.waypoint.label, p, view.style);
+                if (p != null) g.drawImage(label, p.getX() - label.getWidth() / 2, p.getY() - label.getHeight(), null);
             }
         } finally { g.dispose(); }
         return null;
     }
 
-    static void drawLabel(Graphics2D g, String text, Point point, OverlayStyle style) {
-        g.setFont(style.small);
-        FontMetrics metrics = g.getFontMetrics();
-        int width = metrics.stringWidth(text);
-        int x = point.getX() - width / 2, y = point.getY();
-        if (!style.textOnly) {
-            g.setColor(Theme.INK);
-            g.fillRoundRect(x - 6, y - metrics.getAscent() - 3, width + 12, metrics.getHeight() + 6, 8, 8);
-        }
-        g.setColor(Theme.MINT);
-        Theme.drawText(g, text, x, y, style.textOnly);
+    static BufferedImage labelImage(String text, OverlayStyle style) {
+        GlassTheme theme = style.theme;
+        Rectangle2D bounds = style.small.getStringBounds(text, LABEL_METRICS);
+        int pad = style.textOnly ? 2 : 7;
+        int x = style.textOnly ? 2 : 12;
+        int icon = style.textOnly ? 0 : style.fontSize + 6;
+        int width = (int) Math.ceil(bounds.getWidth()) + 2 * x + icon;
+        int height = (int) Math.ceil(bounds.getHeight()) + 2 * pad;
+        BufferedImage image = new BufferedImage(width, height + (style.textOnly ? 0 : 10), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            Theme.prepare(g);
+            if (!style.textOnly) {
+                theme.paint(g, 0, 0, width, height, height / 2);
+                Glyph.PIN.draw(g, x, (height - style.fontSize) / 2, style.fontSize, theme.accent);
+                int cx = width / 2, cy = height + 5;
+                Polygon pin = new Polygon(new int[]{cx, cx + 4, cx, cx - 4}, new int[]{cy - 4, cy, cy + 4, cy}, 4);
+                Theme.highlight(g, pin, theme.path, Color.WHITE);
+            }
+            g.setFont(style.small);
+            g.setColor(style.textOnly ? theme.plainAccent : theme.text);
+            Theme.drawText(g, text, x + icon, pad + g.getFontMetrics().getAscent(), style.textOnly);
+        } finally { g.dispose(); }
+        return image;
     }
 
     static double pointerScale(double tiles, double zoom) {
@@ -215,7 +241,7 @@ public final class Markers extends Overlay {
             g.setStroke(new BasicStroke(3));
             g.setColor(Theme.INK);
             g.draw(marker);
-            g.setColor(Theme.MINT);
+            g.setColor(view.style.theme.path);
             g.fill(marker);
         } finally { g.dispose(); }
     }

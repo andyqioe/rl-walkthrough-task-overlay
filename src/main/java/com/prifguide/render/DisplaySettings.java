@@ -1,5 +1,6 @@
 package com.prifguide.render;
 
+import com.prifguide.render.ui.GlassTheme;
 import com.prifguide.render.ui.OverlayStyle;
 import java.util.EnumSet;
 import java.util.Set;
@@ -16,12 +17,20 @@ public final class DisplaySettings {
     }
 
     public static DisplaySettings read(String hidden, String textOnly, String fontSize) {
+        return read(hidden, textOnly, fontSize, null);
+    }
+
+    public static DisplaySettings read(String hidden, String textOnly, String fontSize, String themeName) {
         int size = OverlayStyle.DEFAULT.fontSize;
         if (fontSize != null) {
             try { size = Integer.parseInt(fontSize); }
             catch (NumberFormatException ignored) { /* Keep the default for a malformed profile value. */ }
         }
-        return new DisplaySettings(Display.read(hidden), new OverlayStyle(Boolean.parseBoolean(textOnly), size));
+        OverlayStyle style = new OverlayStyle(Boolean.parseBoolean(textOnly), size);
+        for (GlassTheme theme : GlassTheme.values()) {
+            if (theme.name().equalsIgnoreCase(themeName)) style = style.withTheme(theme);
+        }
+        return new DisplaySettings(Display.read(hidden), style);
     }
 
     DisplaySettings toggle(Display item) {
