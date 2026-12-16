@@ -30,6 +30,15 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 
 ![RuneLite sidebar and game overlays rendered with sample data](docs/preview.png)
 
+## Follow Quest Helper
+
+Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in RuneLite and start a quest there. **Prif Guide → Display → Follow Quest Helper** is on by default. The HUD and sidebar show the active quest instruction. The path, destination tile, label, distance, minimap pointer and world map pin follow the same step. Each display control still applies.
+
+- If a step has no target, Prif Guide clears the previous markers. Quest Helper handles its own NPC and object highlights, puzzle drawings and dialogue choices.
+- Walking dots require a nearby destination on the loaded collision map. In an instance, the quest tile must map to exactly one room on your plane. If the room is ambiguous, only the original world map pin remains.
+- Stop the quest or disable Quest Helper to resume your walkthrough. **Use walkthrough** turns off following for the current RuneLite profile and leaves Quest Helper running. Turn it back on under **Display**.
+- Starting or stopping a quest leaves your selected task and checkmarks alone. The checklist stays editable and the usual milestone checks continue.
+
 ## Reading the guide
 
 - **Colored dots** show a walking path on the loaded collision map. The matching tile and label mark the destination. Gold outlines identify matching objects and NPCs. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
@@ -50,6 +59,7 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 | [Map data](src/main/java/com/prifguide/data) | Each activity has a catalogue of named tiles. A [waypoint](src/main/java/com/prifguide/data/Waypoint.java) has a plane and optional object or NPC IDs. |
 | [Route rules](src/main/java/com/prifguide/route) | [Step](src/main/java/com/prifguide/route/Step.java) defines notes, visits and skill targets with optional [counters](src/main/java/com/prifguide/route/Counter.java). [Route](src/main/java/com/prifguide/route/Route.java) selects the current instruction. [Journey](src/main/java/com/prifguide/route/Journey.java) tracks checks and trip progress. |
 | [RuneLite integration](src/main/java/com/prifguide/PrifGuidePlugin.java) | [RuneLiteReader](src/main/java/com/prifguide/RuneLiteReader.java) reads game values once per tick. [CharacterProgress](src/main/java/com/prifguide/CharacterProgress.java) saves changes under the character key. |
+| [Quest Helper integration](src/main/java/com/prifguide/quest) | Reads public getters on the active Hub plugin after its game tick. Only the quest name, instruction and optional waypoint enter the shared view. Quest Helper is optional and stays in its own class loader. |
 | [Guide display](src/main/java/com/prifguide/render) | `View` calculates progress and visibility. [GuideCard](src/main/java/com/prifguide/render/GuideCard.java) arranges text and meters for both the HUD and sidebar. RuneLite adapters handle map projections and character edits. |
 | [Reusable UI](src/main/java/com/prifguide/render/ui) | `CardRenderer` measures, draws and caches immutable rows. `Controls` builds Swing controls. `Theme` supplies fonts, colors and highlights. This package depends only on the JDK. |
 
@@ -61,7 +71,18 @@ To change both cards, edit the row order in `GuideCard` or the drawing in `CardR
 
 The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/glass.png`, `target/glass-display.png`, `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build passed 115 tests, including theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+A clean build with Quest Helper 4.19.0 passed 127 tests, including theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility, quest following and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+
+### Repeat the Quest Helper check
+
+By default Maven skips one test that needs a local Hub JAR. To run it with the rest of the suite, supply the path to your installed Quest Helper JAR. When exactly one version is installed, use the following commands.
+
+```sh
+set -- "$HOME"/.runelite/plugins/quest-helper_*.jar
+test "$#" -eq 1 && test -f "$1" && mvn "-Dquest.helper.jar=$1" clean package
+```
+
+The [Hub test](src/test/java/com/prifguide/quest/QuestHelperHubTest.java) loads the JAR in a separate class loader. The [scenario](tools/QuestHelperScenario.java) simulates selection and compares instructions and tiles with all 11 Cook’s Assistant steps in 4.19.0. It also checks changing targets, dialogue without a tile and deselection. Custom steps that expose only text can still require the native Quest Helper overlay.
 
 ### Repeat the map checks
 
@@ -82,7 +103,7 @@ The [map checker](tools/check_map.py) reads the [compiled waypoints](tools/MapSi
 | Other land tile | 117 | Walking connection within two tiles on the specified plane |
 | Offshore | 9 | Nonzero sea-map entry at the destination. No walking line across water |
 
-These checks cannot establish a complete route, the current position of a moving NPC, a quest-dependent spawn or a navigable sailing course. Local paths use the collision map on the current plane. Distant pins give direction until their area loads. Instances suppress scene markers and paths. Quest steps cover starts and key checkpoints. Use the in-game journal for dialogue, puzzles and outstanding prerequisites. Live MTA widget timing and the full route still need in-game testing.
+These checks cover the walkthrough’s static waypoints. They cannot establish a complete route, the current position of a moving NPC, a quest-dependent spawn or a navigable sailing course. Local paths use the collision map on the current plane. Distant pins give direction until their area loads. Instances suppress static walkthrough paths and scene markers. The built-in quest steps cover starts and key checkpoints. Live MTA widget timing and the full route still need in-game testing.
 
 ### Chapter notes and sources
 
