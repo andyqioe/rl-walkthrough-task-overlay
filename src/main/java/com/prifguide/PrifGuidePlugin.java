@@ -135,6 +135,7 @@ public final class PrifGuidePlugin extends Plugin {
         private DisplaySettings display;
         private CharacterProgress progress;
         private Plugin questHelper;
+        private QuestHelperBridge bridge;
         private Quest checkedQuest;
         private boolean checkedFinished;
         private boolean warned;
@@ -210,6 +211,7 @@ public final class PrifGuidePlugin extends Plugin {
             if (local == null || key == null || inv == null) return;
             if (progress == null || !key.equals(progress.profile)) {
                 progress = new CharacterProgress(config, key);
+                bridge = new QuestHelperBridge(client);
                 checkedQuest = null;
             }
             Facts facts = RuneLiteReader.read(client, local.getWorldLocation(), inv);
@@ -241,9 +243,8 @@ public final class PrifGuidePlugin extends Plugin {
         }
 
         private QuestGuidance readQuest() {
-            if (questHelper == null) return null;
             try {
-                return QuestHelperBridge.read(questHelper);
+                return bridge.read(questHelper, display.visible.contains(Display.QUEST_ITEMS));
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
                 if (!warned) LOG.warn("Cannot read Quest Helper. Using walkthrough guidance.", ex);
                 warned = true;
@@ -275,6 +276,7 @@ public final class PrifGuidePlugin extends Plugin {
         private void disconnect() {
             if (progress == null) return;
             progress = null;
+            bridge = null;
             publish(null, null);
         }
 

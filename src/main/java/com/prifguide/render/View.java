@@ -2,6 +2,7 @@ package com.prifguide.render;
 
 import com.prifguide.data.Waypoint;
 import com.prifguide.quest.QuestGuidance;
+import com.prifguide.quest.QuestItem;
 import com.prifguide.render.ui.CardRow.Meter;
 import com.prifguide.render.ui.Glyph;
 import com.prifguide.render.ui.OverlayStyle;
@@ -29,6 +30,7 @@ public final class View {
     final Step selected, step;
     final boolean followingQuest;
     final HelperStatus helperStatus;
+    final List<QuestItem> questItems;
     final String title, instruction;
     final Waypoint waypoint;
     final WorldPoint sceneTarget;
@@ -67,6 +69,7 @@ public final class View {
         later = j.later();
         this.helperStatus = helperStatus;
         followingQuest = quest != null;
+        questItems = followingQuest && show.contains(Display.QUEST_ITEMS) ? quest.items : List.of();
         title = followingQuest ? quest.name : step.title;
         instruction = followingQuest ? quest.instruction : step.instruction;
         waypoint = followingQuest ? quest.waypoint : step.waypoint;

@@ -3,6 +3,9 @@ package com.prifguide.render;
 import com.prifguide.PrifGuidePlugin;
 import com.prifguide.data.Waypoint;
 import com.prifguide.quest.QuestGuidance;
+import com.prifguide.quest.QuestItem;
+import com.prifguide.quest.QuestItem.Scope;
+import com.prifguide.quest.QuestItem.Status;
 import com.prifguide.render.ui.CardRow;
 import com.prifguide.render.ui.GlassTheme;
 import com.prifguide.render.ui.Glyph;
@@ -21,6 +24,44 @@ class QuestGuidanceTest {
     private final Journey journey = TestPlayer.arenaJourney();
     private final QuestGuidance quest = new QuestGuidance("Cook's Assistant", "Talk to the Cook.",
         Waypoint.at("Cook", 3206, 3214, 0));
+
+    @Test void hudPrioritizesStepAndMissingItemsWhileSidebarKeepsEveryRequirement() {
+        QuestGuidance live = new QuestGuidance(quest.name, quest.instruction, quest.waypoint, List.of(
+            new QuestItem(Scope.STEP, "2 x Coins", Status.MET),
+            new QuestItem(Scope.QUEST, "1 x Egg", Status.MET),
+            new QuestItem(Scope.QUEST, "1 x Bucket of milk", Status.MISSING),
+            new QuestItem(Scope.QUEST, "1 x Pot of flour", Status.MISSING),
+            new QuestItem(Scope.QUEST, "Supplies", Status.UNKNOWN)));
+        GuideCard hud = GuideCard.hud(), sidebar = GuideCard.sidebar();
+        for (GlassTheme theme : GlassTheme.values()) {
+            for (boolean plain : List.of(false, true)) {
+                OverlayStyle style = OverlayStyle.DEFAULT.withTheme(theme).withTextOnly(plain);
+                DisplaySettings display = new DisplaySettings(DisplaySettings.DEFAULT.visible, style);
+                View view = new View(journey, display, live, null);
+                int line = style.small.getSize() + 4;
+                List<CardRow> overlay = hud.rows(view, style, true);
+                List<CardRow> full = sidebar.rows(view, style, false);
+                CardRow coins = new CardRow.Text("✓  2 x Coins", style.small, Theme.MINT, line);
+                CardRow egg = new CardRow.Text("✓  1 x Egg", style.small, Theme.MINT, line);
+                CardRow milk = new CardRow.Text("○  1 x Bucket of milk", style.small, Theme.GOLD, line);
+                CardRow hint = new CardRow.Text("+1 more in sidebar", style.small, Theme.SOFT, line);
+                assertTrue(overlay.containsAll(List.of(coins, milk, hint)));
+                assertFalse(overlay.contains(egg));
+                assertTrue(full.containsAll(List.of(coins, milk, egg)));
+                assertFalse(full.contains(hint));
+                assertSame(hud.render(view), hud.render(view));
+                assertNotNull(sidebar.render(view));
+
+                DisplaySettings hidden = display.toggle(Display.QUEST_ITEMS);
+                View off = new View(journey, hidden, live, null);
+                View empty = new View(journey, display, quest, null);
+                for (GuideCard card : List.of(hud, sidebar))
+                    assertEquals(card.rows(empty, style, false), card.rows(off, style, false));
+                assertFalse(Display.read(Display.hidden(hidden.visible)).contains(Display.QUEST_ITEMS));
+                assertTrue(new View(journey, display).questItems.isEmpty());
+            }
+        }
+    }
 
     @Test void oneQuestStepReplacesTheWalkthroughOnBothSurfaces() {
         String before = journey.encode();

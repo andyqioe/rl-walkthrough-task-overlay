@@ -188,9 +188,9 @@ public final class GuidePanel extends PluginPanel {
         } else {
             Step selected = view.selected;
             updateCard();
-            if (view.followingQuest) add(card);
             if (view.followingQuest || selected.quest != null && view.helperStatus != View.HelperStatus.FINISHED)
                 add(questToggle(selected));
+            if (view.followingQuest) add(card);
             if (tab == 0) {
                 String chapter = view.followingQuest ? selected.group.chapterTitle() : "Chapters";
                 JButton chapters = widgets.button(chapter + "    ▾", false, () -> {

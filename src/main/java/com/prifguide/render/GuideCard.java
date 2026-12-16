@@ -1,5 +1,6 @@
 package com.prifguide.render;
 
+import com.prifguide.quest.QuestItem;
 import com.prifguide.render.ui.CardRenderer;
 import com.prifguide.render.ui.CardRow;
 import com.prifguide.render.ui.CardRow.Meter;
@@ -9,6 +10,7 @@ import com.prifguide.render.ui.Glyph;
 import com.prifguide.render.ui.OverlayStyle;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import static com.prifguide.render.ui.Theme.*;
@@ -16,6 +18,7 @@ import static com.prifguide.render.ui.Theme.*;
 /** Arrange a walkthrough snapshot without changing the route or its progress. */
 final class GuideCard {
     static final int SIDEBAR_WIDTH = 213;
+    private static final int HUD_ITEM_LIMIT = 4;
     private final CardRenderer renderer;
     private final boolean sidebar;
     private OverlayStyle sidebarStyle = OverlayStyle.DEFAULT;
@@ -80,10 +83,38 @@ final class GuideCard {
         }
         if (view.tripInfo != null) rows.add(new Text(view.tripInfo, style.small, SOFT, smallLine));
         if (view.supplies != null) rows.add(new Text(view.supplies, style.small, SOFT, smallLine));
+        if (!view.questItems.isEmpty()) questItems(rows, view.questItems, style);
         if (destination != null && (pearl || prism)) {
             rows.add(CardRow.BREAK);
             rows.add(destination);
         }
         return rows;
+    }
+
+    private void questItems(List<CardRow> rows, List<QuestItem> items, OverlayStyle style) {
+        int line = style.small.getSize() + 4;
+        int count = sidebar ? items.size() : Math.min(HUD_ITEM_LIMIT, items.size());
+        if (count < items.size()) {
+            // Keep this step first and surface missing supplies before satisfied ones.
+            items = new ArrayList<>(items);
+            items.sort(Comparator.comparing((QuestItem item) -> item.scope).thenComparing(item -> item.status));
+        }
+        QuestItem.Scope previous = null;
+        for (int i = 0; i < count; i++) {
+            QuestItem item = items.get(i);
+            if (previous != item.scope) {
+                String heading = item.scope == QuestItem.Scope.STEP ? "Required now"
+                    : item.scope == QuestItem.Scope.SECTION ? "Section items" : "Quest items";
+                rows.add(new Text(heading, style.small, TEXT, line));
+                previous = item.scope;
+            }
+            switch (item.status) {
+                case MET: rows.add(new Text("✓  " + item.label, style.small, MINT, line)); break;
+                case MISSING: rows.add(new Text("○  " + item.label, style.small, GOLD, line)); break;
+                case UNKNOWN: rows.add(new Text("•  " + item.label, style.small, SOFT, line)); break;
+            }
+        }
+        if (count < items.size())
+            rows.add(new Text("+" + (items.size() - count) + " more in sidebar", style.small, SOFT, line));
     }
 }

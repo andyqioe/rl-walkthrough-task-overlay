@@ -51,6 +51,14 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 - Hover over a title to see which helper it opens. **Check manually** means the row has a separate objective such as a diary task or a purchase. There are 218 linked steps across 154 quests and miniquests. Of those steps, 200 support automatic checks and 18 keep manual checks. Recipe for Disaster uses a separate check for each branch.
 - Steps without a target clear the old markers. Walking dots require a nearby destination on the loaded collision map. In an instance, only an unambiguous room on your plane gets a local path. Quest Helper handles NPC and object highlights, puzzles and dialogue choices.
 
+### Required quest items
+
+**Required now** shows the active step’s items and quantities. When a step has no item list, **Section items** shows the matching Quest Helper section if available. **Quest items** lists other supplies for the whole quest. You may have used some of them earlier. Recommendations and optional teleports are excluded.
+
+- **✓** means Quest Helper considers the requirement met. **○** means it is missing. **•** marks a note or an item without a reliable check. Equipment, alternatives and special storage rules use Quest Helper’s own checks.
+- The HUD shows up to four items, with the current step first and missing supplies first within each group. The sidebar shows the full list. Use **Display → Required quest items** to hide or show items on both surfaces.
+- Prif Guide can only list requirements that Quest Helper publishes. Some custom steps give directions in text alone.
+
 ## Reading the guide
 
 - **Colored dots** show a walking path on the loaded collision map. The matching tile and label mark the destination. Gold outlines identify matching objects and NPCs. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
@@ -83,7 +91,7 @@ To change both cards, edit the row order in `GuideCard` or the drawing in `CardR
 
 The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/glass.png`, `target/glass-display.png`, `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build with Quest Helper 4.19.0 passed 154 tests, including starting and stopping quest guidance, theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility, quest following and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+A clean build with Quest Helper 4.19.0 passed 157 tests, including starting and stopping quest guidance, theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility, quest following and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
 
 The [advance tests](src/test/java/com/prifguide/route/QuestAdvanceTest.java) check all 218 quest-linked steps, including the 18 with independent objectives. They also cover skipped chapters, manual overrides, login and the end of a list.
 
@@ -98,7 +106,7 @@ set -- "$HOME"/.runelite/plugins/quest-helper_*.jar
 test "$#" -eq 1 && test -f "$1" && mvn "-Dquest.helper.jar=$1" clean package
 ```
 
-The [Hub test](src/test/java/com/prifguide/quest/QuestHelperHubTest.java) loads the JAR in a separate class loader. The [scenario](tools/QuestHelperScenario.java) simulates selection and compares instructions and tiles with all 11 Cook’s Assistant steps in 4.19.0. It also checks changing targets, dialogue without a tile and deselection. It tests every linked task against the installed catalogue, checking the requested helper by quest ID or exact Recipe for Disaster branch. A recording manager checks start, stop and restart, including delayed clicks after the active quest changes. Custom steps that expose only text can still require the native Quest Helper overlay.
+The [Hub test](src/test/java/com/prifguide/quest/QuestHelperHubTest.java) loads the JAR in a separate class loader. The [scenario](tools/QuestHelperScenario.java) simulates selection and compares instructions and tiles with all 11 Cook’s Assistant steps in 4.19.0. It also checks changing targets, dialogue without a tile, deselection, step and section supplies, alternate item IDs, quantity thresholds and grouped choices. It tests every linked task against the installed catalogue, checking the requested helper by quest ID or exact Recipe for Disaster branch. A recording manager checks start, stop and restart, including delayed clicks after the active quest changes. Custom steps that expose only text can still require the native Quest Helper overlay.
 
 ### Repeat the map checks
 
