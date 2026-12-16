@@ -18,8 +18,8 @@ public final class GuideOverlay extends Overlay {
         setLayer(OverlayLayer.ABOVE_WIDGETS);
     }
 
-    public void update(View v) {
-        card = renderer.render(v);
+    public void update(View view, boolean sidebarOpen) {
+        card = renderer.render(view, sidebarOpen);
     }
 
     @Override public Dimension render(Graphics2D g) {

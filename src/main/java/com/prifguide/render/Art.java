@@ -1,5 +1,7 @@
 package com.prifguide.render;
 
+import com.prifguide.render.ui.Controls;
+import com.prifguide.render.ui.GlassTheme;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import javax.swing.JComponent;
@@ -26,23 +28,55 @@ public final class Art {
     }
 
     static final class Header extends JComponent {
-        private final String chapter;
-        Header(String chapter) { this.chapter = chapter; }
-        @Override public Dimension getPreferredSize() { return new Dimension(GuideCard.SIDEBAR_WIDTH, 54); }
+        private final GlassTheme theme;
+        private final String title;
+        private final int done, total;
+
+        Header(GlassTheme theme, String title, int done, int total) {
+            this.theme = theme;
+            this.title = title;
+            this.done = done;
+            this.total = total;
+        }
+
+        @Override public Dimension getPreferredSize() {
+            return new Dimension(GuideCard.SIDEBAR_WIDTH, total == 0 ? 37 : 66);
+        }
+
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = copy(graphics);
             try {
-                g.setColor(EDGE);
-                g.fillPolygon(new int[]{126, 168, 186, 200, 221, 221, 126}, new int[]{51, 12, 32, 20, 41, 51, 51}, 7);
-                g.setColor(new Color(0x28564F));
-                g.fillPolygon(new int[]{135, 178, 200, 215, 215}, new int[]{51, 26, 44, 32, 51}, 5);
-                g.setColor(GOLD);
-                g.fillOval(186, 7, 9, 9);
-                g.setFont(SMALL);
-                g.drawString("PRIF GUIDE", 6, 17);
-                g.setFont(TITLE);
-                g.setColor(TEXT);
-                g.drawString(chapter, 6, 39);
+                int w = getWidth(), size = 43;
+                boolean ring = total > 0 && theme == GlassTheme.PRISM;
+                int right = w - (ring ? size + 10 : 6);
+                g.setColor(theme.accent);
+                g.setStroke(new BasicStroke(1.65f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawPolygon(new int[]{6, 13, 20}, new int[]{24, 11, 24}, 3);
+                g.drawPolyline(new int[]{15, 18, 25, 20}, new int[]{15, 12, 24, 24}, 4);
+                g.setColor(theme.text);
+                g.setFont(TITLE.deriveFont(17f));
+                g.drawString("Prif Guide", 32, 24);
+                if (total == 0) {
+                    g.setFont(SMALL);
+                    g.setColor(theme.accent);
+                    g.drawString(title, w - 6 - g.getFontMetrics().stringWidth(title), 23);
+                    return;
+                }
+                Controls.fitText(g, title, TITLE, 6, right - 6, 43, false);
+                double fraction = (double) done / total;
+                if (ring) {
+                    theme.ring(g, w - size - 4, 10, size, fraction, theme.accent);
+                    g.setColor(theme.text);
+                    Controls.fitText(g, Math.round(100 * fraction) + "%", SMALL, w - size - 4, size, 32, true);
+                } else {
+                    g.setColor(theme.edge);
+                    g.fillRoundRect(6, 57, w - 12, 4, 4, 4);
+                    g.setColor(theme.accent);
+                    g.fillRoundRect(6, 57, (int) Math.round((w - 12) * fraction), 4, 4, 4);
+                    g.setFont(SMALL);
+                    String count = done + " / " + total;
+                    g.drawString(count, right - g.getFontMetrics().stringWidth(count), 23);
+                }
             } finally { g.dispose(); }
         }
     }

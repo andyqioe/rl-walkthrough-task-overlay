@@ -1,6 +1,7 @@
 package com.prifguide.render;
 
 import com.prifguide.render.ui.CardRenderer;
+import com.prifguide.render.ui.GlassTheme;
 import com.prifguide.render.ui.OverlayStyle;
 import com.prifguide.render.ui.Theme;
 import com.prifguide.route.Counter;
@@ -18,9 +19,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.EnumSet;
-import java.util.Map;
+import java.util.List;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
@@ -166,6 +166,44 @@ class GuidePanelTest {
         assertEquals(new OverlayStyle(true, 17), DisplaySettings.read(null, "true", "17").style);
     }
 
+    @Test void themeSwitchesKeepOtherChoicesAndNeverEditTheJourney() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey journey = TestPlayer.arenaJourney();
+            String before = journey.encode();
+            AtomicReference<DisplaySettings> saved = new AtomicReference<>();
+            DisplaySettings initial = DisplaySettings.read("PATH", "true", "17", "future-palette");
+            assertEquals(GlassTheme.TIDE, initial.style.theme);
+            GuidePanel panel = new GuidePanel(initial, (key, action) -> fail(), saved::set);
+            panel.onActivate();
+            click(panel, "Display");
+            for (GlassTheme next : List.of(GlassTheme.PEARL, GlassTheme.PRISM, GlassTheme.TIDE)) {
+                click(panel, next.label);
+                DisplaySettings selection = saved.getAndSet(null);
+                assertEquals(initial.style.withTheme(next), selection.style);
+                assertEquals(initial.visible, selection.visible);
+                for (GlassTheme option : GlassTheme.values())
+                    assertEquals(option == next, find(panel, option.label).isSelected());
+                panel.showView("profile", new View(journey, selection));
+                click(panel, "Route");
+                assertTrue(panel.showsInstruction());
+                assertEquals(next.base, panel.getBackground());
+                click(panel, "Display");
+                assertFalse(panel.showsInstruction());
+            }
+            panel.setDisplay(DisplaySettings.read("GP", "false", "18", "PRISM"));
+            assertNull(saved.get());
+            assertTrue(find(panel, "Prism").isSelected());
+            click(panel, "Text only");
+            fontSlider(panel).setValue(12);
+            click(panel, Display.GP.label);
+            assertEquals(new OverlayStyle(true, 12).withTheme(GlassTheme.PRISM), saved.get().style);
+            click(panel, "Restore all visuals");
+            assertEquals(OverlayStyle.DEFAULT, saved.get().style);
+            assertEquals(before, journey.encode());
+            panel.onDeactivate();
+        });
+    }
+
     @Test void unchangedCardsSurviveIdleTicksButProgressUpdatesThem() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = new Journey();
@@ -181,6 +219,9 @@ class GuidePanelTest {
             BufferedImage firstHud = hud.render(first);
             BufferedImage firstSidebar = sidebar.render(first);
             panel.showView("test", first);
+            assertFalse(panel.showsInstruction());
+            click(panel, "Show details");
+            assertTrue(panel.showsInstruction());
             JLabel card = Stream.of(panel.getComponents()).filter(JLabel.class::isInstance)
                 .map(JLabel.class::cast).filter(c -> c.getIcon() != null).findFirst().orElseThrow();
             var icon = card.getIcon();
@@ -387,29 +428,17 @@ class GuidePanelTest {
 
     @Test void chapterIndexAndArenaOverlayUseIndependentMeters() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            Journey j = new Journey();
-            Step spell = Route.lookup("mtaSpell");
-            for (Step step : Route.MAIN) {
-                if (step == spell) break;
-                if (!step.id.equals("mtaWandRunes")) j.setFinished(step, true);
-            }
-            j.select(spell);
-            Facts f = TestPlayer.facts(3364, 3316);
-            f.point = new net.runelite.api.coords.WorldPoint(3364, 3316, 1);
-            f.xp.put(Skill.MAGIC, 254_400);
-            f.stored = 8_000_000;
-            f.coins = 1000;
-            int[] balances = {351, 200, 3515, 273};
-            for (int i = 0; i < balances.length; i++) f.readings.put(spell.counters.get(i), balances[i]);
+            Journey j = TestPlayer.arenaJourney();
             Set<Display> show = EnumSet.allOf(Display.class);
             GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
-            View v = snapshot(j, f, show);
+            View v = new View(j, show);
             panel.showView("sample", v);
             assertEquals(5, v.meters.size());
             assertEquals("273 / 300", v.meters.get(4).value);
             assertEquals(1, new View(j, Set.of(Display.XP)).meters.size());
             assertTrue(new View(j, Set.of(Display.GP)).meters.isEmpty());
+            click(panel, "Show details");
             BufferedImage arena = paint(panel);
             click(panel, "▾");
             BufferedImage chapters = paint(panel);
@@ -431,7 +460,7 @@ class GuidePanelTest {
             assertTrue(new View(j, Set.of(Display.POINTS)).meters.isEmpty());
             if (Boolean.getBoolean("prif.preview")) {
                 writePreview("chapters", "CHAPTER INDEX", chapters, "CURRENT STEP", arena,
-                    Map.of(40, v, 334, grail, 558, shop));
+                    List.of(v, grail, shop));
             }
         });
     }
@@ -452,7 +481,7 @@ class GuidePanelTest {
         });
     }
 
-    private static void click(GuidePanel p, String label) {
+    static void click(GuidePanel p, String label) {
         JButton b = find(p, label);
         assertNotNull(b, label);
         b.doClick(0);
@@ -476,7 +505,7 @@ class GuidePanelTest {
         }
     }
 
-    private static BufferedImage paint(GuidePanel panel) {
+    static BufferedImage paint(GuidePanel panel) {
         panel.setSize(panel.getPreferredSize());
         layout(panel);
         BufferedImage img = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
@@ -500,12 +529,16 @@ class GuidePanelTest {
         f.bag = true;
         j.select(Route.lookup("bag"));
         View bag = snapshot(j, f, v.show);
-        writePreview("preview", "ROUTE", route, "DISPLAY", display, Map.of(40, v, 328, pyramid, 548, bag));
+        writePreview("preview", "ROUTE", route, "DISPLAY", display, List.of(v, pyramid, bag));
     }
 
     private static void writePreview(String name, String leftTitle, BufferedImage left,
-                                     String rightTitle, BufferedImage right, Map<Integer, View> samples) {
-        BufferedImage img = new BufferedImage(782, 795, BufferedImage.TYPE_INT_RGB);
+                                     String rightTitle, BufferedImage right, List<View> samples) {
+        GuideCard hud = GuideCard.hud();
+        BufferedImage[] overlays = samples.stream().map(hud::render).toArray(BufferedImage[]::new);
+        int height = 40;
+        for (BufferedImage overlay : overlays) height += overlay.getHeight() + 16;
+        BufferedImage img = new BufferedImage(782, Math.max(height, 40 + Math.min(right.getHeight(), 920)), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         try {
             Theme.prepare(g);
@@ -518,8 +551,11 @@ class GuidePanelTest {
             g.drawString("GAME OVERLAY  /  SAMPLE DATA", 498, 26);
             g.drawImage(left, 16, 40, null);
             g.drawImage(right, 256, 40, null);
-            GuideCard hud = GuideCard.hud();
-            new TreeMap<>(samples).forEach((y, view) -> g.drawImage(hud.render(view), 498, y, null));
+            int y = 40;
+            for (BufferedImage overlay : overlays) {
+                g.drawImage(overlay, 498, y, null);
+                y += overlay.getHeight() + 16;
+            }
         } finally {
             g.dispose();
         }

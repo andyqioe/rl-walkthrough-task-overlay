@@ -1,5 +1,7 @@
 package com.prifguide.render;
 
+import com.prifguide.render.ui.Controls;
+import com.prifguide.render.ui.GlassTheme;
 import com.prifguide.render.ui.OverlayStyle;
 import com.prifguide.route.Journey;
 import com.prifguide.route.Route;
@@ -13,8 +15,9 @@ import java.util.function.Consumer;
 import javax.swing.*;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.util.LinkBrowser;
-import static com.prifguide.render.ui.Controls.*;
-import static com.prifguide.render.ui.Theme.*;
+import static com.prifguide.render.ui.Controls.caption;
+import static com.prifguide.render.ui.Controls.row;
+import static com.prifguide.render.ui.Theme.SMALL;
 
 public final class GuidePanel extends PluginPanel {
     private static final int WIDTH = GuideCard.SIDEBAR_WIDTH;
@@ -22,10 +25,13 @@ public final class GuidePanel extends PluginPanel {
     private final BiConsumer<String, Consumer<Journey>> edit;
     private final Consumer<DisplaySettings> saveDisplay;
     private DisplaySettings display;
+    private Controls widgets;
+    private GlassTheme theme;
+    private volatile boolean instructionVisible;
     private final JLabel card = new JLabel(), purse = new JLabel();
     private final GuideCard renderer = GuideCard.sidebar();
     private int tab;
-    private boolean active, chaptersOpen;
+    private boolean active, chaptersOpen, detailsOpen;
     private String displayedProfile;
     private ImageIcon icon;
     private View view;
@@ -36,14 +42,39 @@ public final class GuidePanel extends PluginPanel {
         this.saveDisplay = saveDisplay;
         display = initial;
         setBorder(BorderFactory.createEmptyBorder(4, 6, 8, 6));
-        setBackground(INK);
+        applyTheme(initial.style.theme);
         getScrollPane().getVerticalScrollBar().setUnitIncrement(20);
-        getScrollPane().getViewport().setBackground(INK);
+        getScrollPane().getViewport().addChangeListener(e -> updateInstructionVisibility());
         getScrollPane().setBorder(null);
         purse.setToolTipText("Last Man Standing coffer and coins carried in your inventory");
-        purse.setForeground(GOLD);
         purse.setFont(SMALL);
         purse.setHorizontalAlignment(SwingConstants.CENTER);
+    }
+
+    private void applyTheme(GlassTheme next) {
+        if (theme == next) return;
+        theme = next;
+        widgets = new Controls(theme);
+        setBackground(theme.base);
+        getScrollPane().getViewport().setBackground(theme.base);
+        getScrollPane().getViewport().getView().setBackground(theme.base);
+        purse.setForeground(theme.gold);
+    }
+
+    @Override protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        theme.paint((Graphics2D) graphics, 0, 0, getWidth(), getHeight(), 18);
+    }
+
+    /** Publish only the visibility flag to the client thread. Swing bounds stay on the EDT. */
+    public boolean showsInstruction() {
+        return instructionVisible;
+    }
+
+    private void updateInstructionVisibility() {
+        Rectangle viewport = getScrollPane().getViewport().getViewRect();
+        instructionVisible = active && card.getParent() == this && (viewport.height == 0
+            || viewport.y <= card.getY() && viewport.getMaxY() >= card.getY() + card.getHeight());
     }
 
     @Override public void onActivate() {
@@ -53,10 +84,12 @@ public final class GuidePanel extends PluginPanel {
 
     @Override public void onDeactivate() {
         active = false;
+        instructionVisible = false;
     }
 
     public void setDisplay(DisplaySettings settings) {
         display = settings;
+        applyTheme(settings.style.theme);
         rebuild();
     }
 
@@ -77,7 +110,7 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void updateCard() {
-        Image image = renderer.render(view);
+        Image image = renderer.render(needsCard() ? view : null, theme);
         if (icon == null || image != icon.getImage()) {
             icon = image == null ? null : new ImageIcon(image);
             card.setIcon(icon);
@@ -88,6 +121,14 @@ public final class GuidePanel extends PluginPanel {
             purse.setText("LMS   " + View.number(stored) + "    •    Cash  " + View.number(coins));
         }
     }
+
+    private boolean collapsible() {
+        // Tide already shows the complete step on screen. Keep more checklist items in view.
+        return tab == 0 && theme == GlassTheme.TIDE && display.visible.contains(Display.HUD)
+            && display.visible.contains(Display.INSTRUCTION) && !display.style.textOnly;
+    }
+
+    private boolean needsCard() { return detailsOpen || !collapsible(); }
 
     private void top() {
         SwingUtilities.invokeLater(() -> getScrollPane().getVerticalScrollBar().setValue(0));
@@ -103,32 +144,43 @@ public final class GuidePanel extends PluginPanel {
     private void rebuild() {
         if (!active) return;
         removeAll();
-        add(new Art.Header(chaptersOpen || view == null ? "UIM Walkthrough" : view.selected.group.chapterTitle()));
+        if (view != null && tab != 2 && !chaptersOpen) {
+            Section group = view.selected.group;
+            List<Step> steps = group.optional ? Route.EXTRAS : Route.CHAPTERS.get(group.chapter());
+            add(new Art.Header(theme, group.optional ? "Extras" : group.chapterTitle(), finished(steps), steps.size()));
+        } else {
+            add(new Art.Header(theme, chaptersOpen ? "Chapters" : TABS[tab], 0, 0));
+        }
         JPanel tabs = row();
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            tabs.add(button(TABS[i], i == tab, () -> switchTab(index)));
+            tabs.add(widgets.button(TABS[i], i == tab, () -> switchTab(index)));
         }
         add(tabs);
         if (tab == 2) {
             settings();
         } else if (view == null) {
             updateCard();
-            add(caption(WIDTH, "Log in to load your checklist", SOFT));
+            add(caption(WIDTH, "Log in to load your checklist", theme.muted));
             if (display.visible.contains(Display.LINKS)) add(link("Walkthrough on OSRS Wiki", Route.GUIDE));
         } else if (chaptersOpen) {
             chapterPicker();
         } else {
             if (tab == 0) {
-                List<Step> chapter = Route.CHAPTERS.get(view.selected.group.chapter());
-                add(button("Chapters    ·    " + count(chapter) + "    ▾", false, () -> {
+                JButton chapters = widgets.button("Chapters    ▾", false, () -> {
                     chaptersOpen = true;
                     rebuild();
                     top();
-                }));
+                });
+                if (collapsible()) {
+                    add(row(chapters, widgets.button(detailsOpen ? "Hide details" : "Show details", detailsOpen, () -> {
+                        detailsOpen = !detailsOpen;
+                        rebuild();
+                    })));
+                } else add(chapters);
             }
             updateCard();
-            add(card);
+            if (needsCard()) add(card);
             if (display.visible.contains(Display.GP) && (!view.selected.group.optional || view.selected.id.equals("alternative")))
                 add(purse);
             Step selected = view.selected;
@@ -136,51 +188,48 @@ public final class GuidePanel extends PluginPanel {
             boolean last = activeList.indexOf(selected) == activeList.size() - 1;
             JPanel controls = new JPanel(new BorderLayout(3, 0));
             controls.setOpaque(false);
-            JButton back = button("‹", false, () -> change(j -> j.move(-1)));
+            JButton back = widgets.button("‹", false, () -> change(j -> j.move(-1)));
             back.setEnabled(selected != activeList.get(0));
             back.setToolTipText("Previous step");
-            JButton next = button("›", false, () -> change(j -> j.move(1)));
+            JButton next = widgets.button("›", false, () -> change(j -> j.move(1)));
             next.setEnabled(!last);
             next.setToolTipText("Next step without checking");
             controls.add(back, BorderLayout.WEST);
             controls.add(next, BorderLayout.EAST);
             boolean done = view.done.contains(selected.id);
-            JButton action = button(done ? "Mark unfinished" : last ? "Mark finished" : "Check and continue",
+            JButton action = widgets.button(done ? "Mark unfinished" : last ? "Mark finished" : "Check and continue",
                 true, () -> change(j -> {
                     if (done) j.setFinished(selected, false);
                     else j.checkAndAdvance(selected);
                 }));
             controls.add(action, BorderLayout.CENTER);
             add(controls);
-            if (view.manual) add(button("Resume automatic checks", false,
+            if (view.manual) add(widgets.button("Resume automatic checks", false,
                 () -> change(j -> j.resumeTracking(selected))));
             context(selected);
             checklist(tab == 0 ? Route.CHAPTERS.get(selected.group.chapter()) : Route.EXTRAS);
             if (display.visible.contains(Display.LINKS)) add(link("Open the wiki chapter", Route.guideFor(selected)));
         }
+        updateInstructionVisibility();
         revalidate();
         repaint();
     }
 
-    private String count(List<Step> steps) {
-        return count(steps, null);
+    private int finished(List<Step> steps) {
+        int total = 0;
+        for (Step step : steps) if (view.done.contains(step.id)) total++;
+        return total;
     }
 
-    private String count(List<Step> steps, Section group) {
-        int finished = 0, total = 0;
-        for (Step step : steps) {
-            if (group != null && step.group != group) continue;
-            total++;
-            if (view.done.contains(step.id)) finished++;
-        }
-        return finished + " / " + total;
+    private String count(List<Step> steps) {
+        return finished(steps) + " / " + steps.size();
     }
 
     private void chapterPicker() {
-        add(caption(WIDTH, "CHAPTERS     " + count(Route.MAIN), MINT));
+        add(caption(WIDTH, "CHAPTERS     " + count(Route.MAIN), theme.accent));
         Route.CHAPTERS.forEach((section, tasks) -> {
             boolean selected = section == view.selected.group.chapter() && !view.selected.group.optional;
-            JButton entry = button(section.chapterTitle() + "   " + count(tasks), selected, () -> {
+            JButton entry = widgets.button(section.chapterTitle() + "   " + count(tasks), selected, () -> {
                 Step next = tasks.stream().filter(s -> !view.done.contains(s.id)).findFirst().orElse(tasks.get(0));
                 change(j -> j.select(next));
                 switchTab(0);
@@ -189,7 +238,7 @@ public final class GuidePanel extends PluginPanel {
             entry.setToolTipText(section.anchor.replace('_', ' '));
             add(entry);
         });
-        add(button("Back to current step", false, () -> switchTab(0)));
+        add(widgets.button("Back to current step", false, () -> switchTab(0)));
     }
 
     private void change(Consumer<Journey> action) {
@@ -198,29 +247,29 @@ public final class GuidePanel extends PluginPanel {
 
     private void context(Step step) {
         if ("kit".equals(step.id) && display.visible.contains(Display.SUPPLIES)) {
-            add(caption(WIDTH, "EQUIPPED  /  CARRIED", MINT));
+            add(caption(WIDTH, "EQUIPPED  /  CARRIED", theme.accent));
             view.facts.kit.forEach((label, present) ->
-                add(caption(WIDTH, (present ? "✓   " : "–   ") + label, present ? MINT : SOFT)));
+                add(caption(WIDTH, (present ? "✓   " : "–   ") + label, present ? theme.accent : theme.muted)));
         }
         if ("laps".equals(step.id)) {
             if (display.visible.contains(Display.TRIP)) {
-                add(caption(WIDTH, "TRIP TARGET     " + view.target + " LAPS", MINT));
-                add(choices(view.target, "", n -> change(j -> j.setTarget(n)), 50, 100, 150));
-                add(row(button("−1 lap", false, () -> change(j -> j.adjust(-1))),
-                    button("+1 lap", false, () -> change(j -> j.adjust(1))),
-                    button("Custom", false, this::customTarget)));
+                add(caption(WIDTH, "TRIP TARGET     " + view.target + " LAPS", theme.accent));
+                add(widgets.choices(view.target, "", n -> change(j -> j.setTarget(n)), 50, 100, 150));
+                add(row(widgets.button("−1 lap", false, () -> change(j -> j.adjust(-1))),
+                    widgets.button("+1 lap", false, () -> change(j -> j.adjust(1))),
+                    widgets.button("Custom", false, this::customTarget)));
             }
-            add(button("Leave the course now", false, () -> change(j -> j.select(Route.lookup("return")))));
+            add(widgets.button("Leave the course now", false, () -> change(j -> j.select(Route.lookup("return")))));
         }
         if ("store".equals(step.id) || "goal".equals(step.id)) {
             if (display.visible.contains(Display.GP)) {
-                add(caption(WIDTH, "GP TARGET    /    10M MINIMUM", GOLD));
-                add(choices(view.goldMillions, "m", n -> change(j -> j.setGoldMillions(n)), 10, 15, 20));
+                add(caption(WIDTH, "GP TARGET    /    10M MINIMUM", theme.gold));
+                add(widgets.choices(view.goldMillions, "m", n -> change(j -> j.setGoldMillions(n)), 10, 15, 20));
             }
-            add(button("Start another trip", false, () -> change(j -> j.repeat(false))));
+            add(widgets.button("Start another trip", false, () -> change(j -> j.repeat(false))));
         }
         if (step.group == Section.WILD || "watch".equals(step.id))
-            add(button("Died? Rebuild supplies", false, () -> change(j -> j.repeat(true))));
+            add(widgets.button("Died? Rebuild supplies", false, () -> change(j -> j.repeat(true))));
         if (display.visible.contains(Display.LINKS)) {
             if ("endPvm".equals(step.id)) add(link("Open the PvM route", Route.PVM));
             if ("watch".equals(step.id) || "kit".equals(step.id) || "pyramid".equals(step.id)) {
@@ -246,16 +295,27 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void checklist(List<Step> list) {
-        Section prior = null;
-        for (Step s : list) {
-            boolean completed = view.done.contains(s.id);
-            if (completed && !display.visible.contains(Display.CHECKED) && s != view.selected) continue;
-            if (s.group != prior) {
-                add(caption(WIDTH, s.group.title.toUpperCase(Locale.ROOT) + "    " + count(list, s.group), SOFT));
-                prior = s.group;
+        int start = 0;
+        while (start < list.size()) {
+            Section group = list.get(start).group;
+            int end = start + 1;
+            while (end < list.size() && list.get(end).group == group) end++;
+            boolean heading = true;
+            for (int index = start; index < end; index++) {
+                Step step = list.get(index);
+                boolean completed = view.done.contains(step.id);
+                if (completed && !display.visible.contains(Display.CHECKED) && step != view.selected) continue;
+                if (heading) {
+                    String label = start == 0 && end == list.size() && group == view.selected.group
+                        ? "CHECKLIST      Step " + (list.indexOf(view.selected) + 1) + " of " + list.size()
+                        : group.title.toUpperCase(Locale.ROOT) + "    " + count(list.subList(start, end));
+                    add(caption(WIDTH, label, theme.muted));
+                    heading = false;
+                }
+                add(widgets.checkItem(step.id, step.title, completed, view.selected == step ? index + 1 : 0,
+                    finished -> change(j -> j.setFinished(step, finished)), () -> change(j -> j.select(step))));
             }
-            add(checkItem(s.id, s.title, completed, view.selected == s,
-                finished -> change(j -> j.setFinished(s, finished)), () -> change(j -> j.select(s))));
+            start = end;
         }
     }
 
@@ -265,30 +325,35 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void settings() {
+        add(caption(WIDTH, "GLASS THEME", theme.accent));
+        add(widgets.themes(choice -> {
+            if (choice != theme)
+                changeDisplay(new DisplaySettings(display.visible, display.style.withTheme(choice)));
+        }));
         for (Display d : Display.values()) {
-            if (d == Display.HUD) add(caption(WIDTH, "ON SCREEN", MINT));
-            if (d == Display.BEARING) add(caption(WIDTH, "NAVIGATION", MINT));
-            if (d == Display.CHECKED) add(caption(WIDTH, "CHECKLIST", MINT));
-            add(toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d))));
+            if (d == Display.HUD) add(caption(WIDTH, "ON SCREEN", theme.accent));
+            if (d == Display.BEARING) add(caption(WIDTH, "NAVIGATION", theme.accent));
+            if (d == Display.CHECKED) add(caption(WIDTH, "CHECKLIST", theme.accent));
+            add(widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d))));
             if (d == Display.HUD) {
                 OverlayStyle style = display.style;
-                JButton plain = toggle(WIDTH, "Text only", style.textOnly, () ->
+                JButton plain = widgets.toggle(WIDTH, "Text only", style.textOnly, () ->
                     changeDisplay(new DisplaySettings(display.visible,
-                        new OverlayStyle(!display.style.textOnly, display.style.fontSize))));
+                        display.style.withTextOnly(!display.style.textOnly))));
                 plain.setToolTipText("Hide the overlay and label backgrounds. Show progress as numbers without bars.");
                 add(plain);
-                add(slider(WIDTH, "Font size", OverlayStyle.MIN_SIZE, OverlayStyle.MAX_SIZE, style.fontSize, " px", size -> {
+                add(widgets.slider(WIDTH, "Font size", OverlayStyle.MIN_SIZE, OverlayStyle.MAX_SIZE, style.fontSize, " px", size -> {
                     if (size == display.style.fontSize) return;
                     // Keep the slider mounted so arrow keys continue to work.
-                    display = new DisplaySettings(display.visible, new OverlayStyle(display.style.textOnly, size));
+                    display = new DisplaySettings(display.visible, display.style.withFontSize(size));
                     saveDisplay.accept(display);
                 }));
             }
         }
-        add(button("Restore all visuals", false, () -> changeDisplay(DisplaySettings.DEFAULT)));
+        add(widgets.button("Restore all visuals", false, () -> changeDisplay(DisplaySettings.DEFAULT)));
     }
 
-    private static JButton link(String text, String url) {
-        return button(text + "  ↗", false, () -> LinkBrowser.browse(url));
+    private JButton link(String text, String url) {
+        return widgets.button(text + "  ↗", false, () -> LinkBrowser.browse(url));
     }
 }

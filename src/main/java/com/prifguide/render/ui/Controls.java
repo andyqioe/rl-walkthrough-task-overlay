@@ -6,12 +6,17 @@ import java.util.function.IntConsumer;
 import javax.swing.*;
 import static com.prifguide.render.ui.Theme.*;
 
-/** Styled Swing controls. The caller owns state and supplies the actions. */
+/** Swing component factory. Each panel owns its palette and its checklist icons. */
 public final class Controls {
-    private static final Color SELECTED = new Color(0x214641);
-    private static final Icon EMPTY = checkboxIcon(false), FINISHED = checkboxIcon(true);
+    private final GlassTheme theme;
+    private final Icon empty, current, finished;
 
-    private Controls() {}
+    public Controls(GlassTheme theme) {
+        this.theme = theme;
+        empty = checkboxIcon(false, false);
+        current = checkboxIcon(false, true);
+        finished = checkboxIcon(true, false);
+    }
 
     public static JPanel row(JComponent... children) {
         JPanel p = new JPanel(new GridLayout(1, 0, 3, 0));
@@ -24,73 +29,140 @@ public final class Controls {
         JLabel l = new JLabel("  " + text);
         l.setFont(SMALL);
         l.setForeground(color);
-        l.setPreferredSize(new Dimension(width, 22));
+        l.setPreferredSize(new Dimension(width, 23));
         return l;
     }
 
-    public static JButton button(String label, boolean accent, Runnable action) {
-        JButton b = new JButton(label) {
-            @Override protected void paintComponent(Graphics graphics) {
-                Graphics2D g = copy(graphics);
-                try {
-                    boolean hover = isEnabled() && getModel().isRollover();
-                    g.setColor(hover ? getBackground().brighter() : getBackground());
-                    g.fillRoundRect(0, 0, getWidth(), getHeight(), 6, 6);
-                    g.setColor(isEnabled() ? getForeground() : SOFT.darker());
-                    g.setFont(getFont());
-                    FontMetrics fm = g.getFontMetrics();
-                    int x = getHorizontalAlignment() == LEFT ? 3 : (getWidth() - fm.stringWidth(getText())) / 2;
-                    g.drawString(getText(), x, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
-                    if (hasFocus()) g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 5, 5);
-                } finally { g.dispose(); }
-            }
-        };
-        b.setBorder(null);
-        b.setRolloverEnabled(true);
-        b.setOpaque(false);
-        b.setContentAreaFilled(false);
-        b.setBackground(accent ? MINT : PANEL);
-        b.setForeground(accent ? INK : TEXT);
-        b.setFont(label.length() == 1 ? TITLE : SMALL);
-        b.setPreferredSize(new Dimension(30, 27));
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.addActionListener(e -> action.run());
-        return b;
+    public JButton button(String label, boolean accent, Runnable action) {
+        return new GlassButton(label, accent, action);
     }
 
-    public static JPanel choices(int selected, String suffix, IntConsumer action, int... values) {
+    private final class GlassButton extends JButton {
+        private boolean flat, toggle;
+        private String detail;
+        private GlassTheme swatch;
+
+        GlassButton(String label, boolean accent, Runnable action) {
+            super(label);
+            setSelected(accent);
+            setBorder(null);
+            setRolloverEnabled(true);
+            setContentAreaFilled(false);
+            setOpaque(false);
+            setFont(label.length() == 1 ? TITLE : SMALL);
+            setForeground(theme.text);
+            setPreferredSize(new Dimension(31, 31));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addActionListener(e -> action.run());
+        }
+
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = copy(graphics);
+            try {
+                int w = getWidth(), h = getHeight();
+                boolean accent = isSelected() && !toggle;
+                boolean hover = isEnabled() && getModel().isRollover();
+                Color fill = accent ? theme.accent : theme.surface;
+                if (!flat || hover) {
+                    g.setColor(fill);
+                    g.fillRoundRect(0, 0, w, h, h, h);
+                    g.setPaint(new GradientPaint(0, 0, new Color(255, 255, 255, hover ? 86 : 42),
+                        0, h, new Color(255, 255, 255, 0)));
+                    g.fillRoundRect(0, 0, w, h, h, h);
+                    g.setColor(new Color(255, 255, 255, 72));
+                    g.drawRoundRect(0, 0, w - 1, h - 1, h - 1, h - 1);
+                }
+                if (hasFocus()) {
+                    g.setColor(accent ? theme.onAccent : theme.accent);
+                    g.drawRoundRect(2, 2, w - 5, h - 5, h - 5, h - 5);
+                }
+                if (getModel().isPressed()) g.translate(0, 1);
+                int left = getHorizontalAlignment() == LEFT ? 7 : 3;
+                int right = left;
+                if (swatch != null) {
+                    swatch.paint(g, 6, (h - 14) / 2, 14, 14, 7);
+                    left = 22;
+                }
+                if (toggle) {
+                    g.setColor(isSelected() ? theme.accent : theme.edge);
+                    g.fillRoundRect(w - 38, (h - 19) / 2, 32, 19, 19, 19);
+                    g.setColor(isSelected() ? theme.onAccent : theme.text);
+                    g.fillOval(w - (isSelected() ? 23 : 36), (h - 15) / 2, 15, 15);
+                    right = 42;
+                }
+                if (detail != null) {
+                    g.setFont(SMALL.deriveFont(10f));
+                    g.setColor(theme.accent);
+                    g.drawString(detail, left, 14);
+                }
+                g.setColor(!isEnabled() ? theme.muted : accent ? theme.onAccent : getForeground());
+                String label = toggle ? getAccessibleContext().getAccessibleName() : getText();
+                fitText(g, label, getFont(), left, w - left - right, detail == null ? h / 2 : h / 2 + 7,
+                    getHorizontalAlignment() != LEFT);
+            } finally { g.dispose(); }
+        }
+    }
+
+    /** Preserve long task names when RuneLite reserves space for the scrollbar. */
+    public static void fitText(Graphics2D g, String label, Font font, int x, int width, int center, boolean centered) {
+        FontMetrics fm = g.getFontMetrics(font);
+        int length = fm.stringWidth(label);
+        if (length > width && width > 0) {
+            font = font.deriveFont(font.getSize2D() * width / length);
+            fm = g.getFontMetrics(font);
+        }
+        g.setFont(font);
+        if (centered) x += (width - fm.stringWidth(label)) / 2;
+        g.drawString(label, x, center + (fm.getAscent() - fm.getDescent()) / 2);
+    }
+
+    public JPanel themes(Consumer<GlassTheme> change) {
+        JPanel choices = row();
+        for (GlassTheme option : GlassTheme.values()) {
+            GlassButton b = new GlassButton(option.label, option == theme, () -> change.accept(option));
+            b.setName(option.label);
+            b.setToolTipText("Use " + option.label + " for the sidebar and game overlays");
+            b.swatch = option;
+            choices.add(b);
+        }
+        return choices;
+    }
+
+    public JPanel choices(int selected, String suffix, IntConsumer action, int... values) {
         JPanel choices = row();
         for (int value : values)
             choices.add(button(value + suffix, value == selected, () -> action.accept(value)));
         return choices;
     }
 
-    public static JButton toggle(int width, String label, boolean checked, Runnable action) {
-        JButton setting = button((checked ? "  ✓    " : "  □    ") + label, false, action);
+    public JButton toggle(int width, String label, boolean checked, Runnable action) {
+        GlassButton setting = new GlassButton((checked ? "✓   " : "□   ") + label, checked, action);
+        setting.getAccessibleContext().setAccessibleName(label);
+        setting.toggle = true;
+        setting.flat = true;
         setting.setHorizontalAlignment(SwingConstants.LEFT);
-        setting.setForeground(checked ? MINT : SOFT);
         setting.setFont(BODY);
-        setting.setPreferredSize(new Dimension(width, 28));
+        setting.setPreferredSize(new Dimension(width, 30));
         return setting;
     }
 
-    public static JPanel slider(int width, String label, int min, int max, int initial, String suffix, IntConsumer action) {
+    public JPanel slider(int width, String label, int min, int max, int initial, String suffix, IntConsumer action) {
         JPanel panel = new JPanel(new BorderLayout(6, 0));
         panel.setOpaque(false);
         panel.setPreferredSize(new Dimension(width, 30));
         JLabel name = new JLabel("  " + label);
-        name.setFont(SMALL);
-        name.setForeground(TEXT);
-        JLabel value = new JLabel(initial + suffix);
+        name.setFont(BODY);
+        name.setForeground(theme.text);
+        JLabel value = new JLabel(initial + suffix + "  ");
         value.setFont(SMALL);
-        value.setForeground(MINT);
+        value.setForeground(theme.accent);
         JSlider slider = new JSlider(min, max, initial);
         slider.setOpaque(false);
-        slider.setForeground(MINT);
+        slider.setForeground(theme.accent);
         name.setLabelFor(slider);
         slider.getAccessibleContext().setAccessibleName(label);
         slider.addChangeListener(e -> {
-            value.setText(slider.getValue() + suffix);
+            value.setText(slider.getValue() + suffix + "  ");
             if (!slider.getValueIsAdjusting()) action.accept(slider.getValue());
         });
         panel.add(name, BorderLayout.WEST);
@@ -99,49 +171,73 @@ public final class Controls {
         return panel;
     }
 
-    public static JPanel checkItem(String id, String label, boolean completed, boolean selected,
-                                   Consumer<Boolean> onCheck, Runnable onSelect) {
-        JPanel item = new JPanel(new BorderLayout());
-        item.setBackground(selected ? SELECTED : PANEL);
+    public JPanel checkItem(String id, String label, boolean completed, int currentStep,
+                            Consumer<Boolean> onCheck, Runnable onSelect) {
+        boolean selected = currentStep > 0;
+        JPanel item = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g = copy(graphics);
+                try {
+                    int w = getWidth(), h = getHeight();
+                    if (theme == GlassTheme.PRISM) {
+                        g.setColor(theme.edge);
+                        g.drawLine(15, 0, 15, h);
+                    }
+                    if (selected) {
+                        g.setColor(theme.selected);
+                        g.fillRoundRect(0, 0, w, h, 24, 24);
+                        g.setColor(theme.edge);
+                        g.drawRoundRect(0, 0, w - 1, h - 1, 24, 24);
+                    }
+                } finally { g.dispose(); }
+            }
+        };
+        item.setOpaque(false);
         JCheckBox box = new JCheckBox();
         box.setActionCommand(id);
-        box.setIcon(EMPTY);
-        box.setSelectedIcon(FINISHED);
+        box.setIcon(selected ? current : empty);
+        box.setSelectedIcon(finished);
         box.setSelected(completed);
         box.setOpaque(false);
         box.setBorder(null);
         box.setHorizontalAlignment(SwingConstants.CENTER);
         box.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        box.setPreferredSize(new Dimension(26, 26));
+        box.setPreferredSize(new Dimension(30, 30));
         box.getAccessibleContext().setAccessibleName(label);
         box.setToolTipText((completed ? "Mark unfinished — " : "Mark finished — ") + label);
         box.addActionListener(e -> onCheck.accept(box.isSelected()));
         item.add(box, BorderLayout.WEST);
-        JButton title = button(label, false, onSelect);
-        title.setBackground(item.getBackground());
-        title.setForeground(selected ? MINT : completed ? SOFT : TEXT);
+        GlassButton title = new GlassButton(label, false, onSelect);
+        title.flat = true;
+        if (selected) {
+            title.detail = "STEP " + currentStep + (completed ? "  ·  DONE" : "");
+            title.setPreferredSize(new Dimension(30, 44));
+        }
+        title.setForeground(completed && !selected ? theme.muted : theme.text);
         title.setHorizontalAlignment(SwingConstants.LEFT);
         title.setToolTipText(label);
-        title.setFont(BODY.deriveFont(12f));
+        title.setFont(BODY.deriveFont(selected ? Font.BOLD : Font.PLAIN, 12f));
         item.add(title);
         return item;
     }
 
-    private static Icon checkboxIcon(boolean finished) {
+    private Icon checkboxIcon(boolean checked, boolean selected) {
         return new Icon() {
-            @Override public int getIconWidth() { return 16; }
-            @Override public int getIconHeight() { return 16; }
+            @Override public int getIconWidth() { return 18; }
+            @Override public int getIconHeight() { return 18; }
             @Override public void paintIcon(Component c, Graphics graphics, int x, int y) {
                 Graphics2D g = copy(graphics);
                 try {
                     g.translate(x, y);
-                    g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    g.setColor(finished || ((JCheckBox) c).getModel().isRollover() ? MINT : SOFT);
-                    if (finished) {
-                        g.fillRoundRect(0, 0, 16, 16, 5, 5);
-                        g.setColor(INK);
-                        g.drawPolyline(new int[]{4, 7, 12}, new int[]{8, 11, 5}, 3);
-                    } else g.drawRoundRect(1, 1, 13, 13, 5, 5);
+                    g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.setColor(checked ? theme.accent : selected ? theme.selected : theme.base);
+                    g.fillOval(1, 1, 16, 16);
+                    g.setColor(checked || selected || ((JCheckBox) c).getModel().isRollover() ? theme.accent : theme.muted);
+                    g.drawOval(1, 1, 16, 16);
+                    if (checked) {
+                        g.setColor(theme.onAccent);
+                        g.drawPolyline(new int[]{5, 8, 13}, new int[]{9, 12, 6}, 3);
+                    } else if (selected) g.fillOval(5, 5, 8, 8);
                 } finally { g.dispose(); }
             }
         };

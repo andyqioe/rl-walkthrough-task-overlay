@@ -78,7 +78,8 @@ public final class PrifGuidePlugin extends Plugin {
 
     private DisplaySettings readDisplay() {
         return DisplaySettings.read(config.getConfiguration(GROUP, "hidden"),
-            config.getConfiguration(GROUP, "textOnly"), config.getConfiguration(GROUP, "overlayFontSize"));
+            config.getConfiguration(GROUP, "textOnly"), config.getConfiguration(GROUP, "overlayFontSize"),
+            config.getConfiguration(GROUP, "glassTheme"));
     }
 
     @Subscribe public void onGameTick(GameTick tick) {
@@ -89,7 +90,7 @@ public final class PrifGuidePlugin extends Plugin {
     @Subscribe public void onGameStateChanged(GameStateChanged event) {
         Session session = active;
         if (session == null || event.getGameState() == GameState.LOGGED_IN) return;
-        session.hud.update(null);
+        session.hud.update(null, false);
         session.markers.update(null);
         // A scene load can occur during a fall. Preserve the failed obstacle until the player climbs out.
         if (event.getGameState() != GameState.LOADING) session.disconnect();
@@ -116,6 +117,7 @@ public final class PrifGuidePlugin extends Plugin {
             config.setConfiguration(GROUP, "hidden", Display.hidden(settings.visible));
             config.setConfiguration(GROUP, "textOnly", settings.style.textOnly);
             config.setConfiguration(GROUP, "overlayFontSize", settings.style.fontSize);
+            config.setConfiguration(GROUP, "glassTheme", settings.style.theme.name());
             applyDisplay(settings);
         }
 
@@ -161,7 +163,7 @@ public final class PrifGuidePlugin extends Plugin {
             if (progress == null || client.getGameState() != GameState.LOGGED_IN) return;
             View view = new View(progress.journey, display);
             markers.update(view);
-            hud.update(view);
+            hud.update(view, panel.showsInstruction());
             publish(progress.profile, view);
         }
 
