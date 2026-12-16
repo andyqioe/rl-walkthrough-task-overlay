@@ -1,6 +1,7 @@
 package com.prifguide.render;
 
 import com.prifguide.render.ui.CardRenderer;
+import com.prifguide.render.ui.OverlayStyle;
 import com.prifguide.render.ui.Theme;
 import com.prifguide.route.Counter;
 import com.prifguide.route.Facts;
@@ -26,6 +27,7 @@ import javax.imageio.ImageIO;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
+import javax.swing.JSlider;
 import javax.swing.SwingUtilities;
 import net.runelite.api.Skill;
 import org.junit.jupiter.api.Test;
@@ -72,7 +74,7 @@ class GuidePanelTest {
             Facts f = TestPlayer.facts(3090, 3475);
             Set<Display> show = EnumSet.allOf(Display.class);
             AtomicReference<String> edited = new AtomicReference<>();
-            GuidePanel panel = new GuidePanel(show, (key, action) -> edited.set(key), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> edited.set(key), ignored -> {});
             panel.showView("first", snapshot(j, f, show));
             assertNull(find(panel, "Route"));
             panel.onActivate();
@@ -96,21 +98,72 @@ class GuidePanelTest {
     @Test void profileVisibilityReplacesSettingsWithoutWritingThemBack() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<Set<Display>> saved = new AtomicReference<>();
-            GuidePanel panel = new GuidePanel(EnumSet.allOf(Display.class), (key, action) -> {}, saved::set);
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> {}, settings -> saved.set(settings.visible));
             panel.onActivate();
             click(panel, "Display");
-            panel.setVisibility(Set.of(Display.HUD));
+            panel.setDisplay(new DisplaySettings(Set.of(Display.HUD), OverlayStyle.DEFAULT));
             assertNull(saved.get());
             assertTrue(find(panel, Display.HUD.label).getText().contains("✓"));
             assertFalse(find(panel, Display.XP.label).getText().contains("✓"));
             click(panel, Display.XP.label);
             assertEquals(Set.of(Display.HUD, Display.XP), saved.get());
             panel.onDeactivate();
-            panel.setVisibility(Set.of(Display.MINIMAP));
+            panel.setDisplay(new DisplaySettings(Set.of(Display.MINIMAP), OverlayStyle.DEFAULT));
             panel.onActivate();
             click(panel, Display.GP.label);
             assertEquals(Set.of(Display.MINIMAP, Display.GP), saved.get());
         });
+    }
+
+    private static JSlider fontSlider(GuidePanel panel) {
+        return Stream.of(panel.getComponents()).filter(Container.class::isInstance)
+            .flatMap(c -> Stream.of(((Container) c).getComponents()))
+            .filter(JSlider.class::isInstance).map(JSlider.class::cast)
+            .filter(s -> "Font size".equals(s.getAccessibleContext().getAccessibleName()))
+            .findFirst().orElseThrow();
+    }
+
+    @Test void overlayControlsFollowProfilesAndRestoreWithoutChangingOtherSettings() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AtomicReference<DisplaySettings> saved = new AtomicReference<>();
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> fail(), saved::set);
+            panel.onActivate();
+            click(panel, "Display");
+            assertEquals(13, fontSlider(panel).getValue());
+            click(panel, "Text only");
+            assertEquals(new OverlayStyle(true, 13), saved.get().style);
+            JSlider size = fontSlider(panel);
+            size.setValueIsAdjusting(true);
+            size.setValue(20);
+            assertEquals(13, saved.get().style.fontSize);
+            size.setValueIsAdjusting(false);
+            assertSame(size, fontSlider(panel));
+            assertEquals(new OverlayStyle(true, 20), saved.get().style);
+            click(panel, Display.PATH.label);
+            assertFalse(saved.get().visible.contains(Display.PATH));
+            DisplaySettings profile = saved.getAndSet(null);
+            panel.setDisplay(DisplaySettings.read("XP", "false", "11"));
+            assertEquals(11, fontSlider(panel).getValue());
+            assertFalse(find(panel, "Text only").getText().contains("✓"));
+            panel.setDisplay(profile);
+            assertNull(saved.get());
+            assertTrue(find(panel, "Text only").getText().contains("✓"));
+            assertEquals(20, fontSlider(panel).getValue());
+            assertFalse(find(panel, Display.PATH.label).getText().contains("✓"));
+            click(panel, "Restore all visuals");
+            assertEquals(OverlayStyle.DEFAULT, saved.get().style);
+            assertEquals(EnumSet.allOf(Display.class), saved.get().visible);
+            assertEquals(13, fontSlider(panel).getValue());
+        });
+    }
+
+    @Test void invalidAndLegacyOverlaySettingsKeepExistingVisibility() {
+        for (String value : new String[] {null, "", "large", "10", "21", "999999999999"}) {
+            DisplaySettings settings = DisplaySettings.read("GP,PATH", null, value);
+            assertEquals(OverlayStyle.DEFAULT, settings.style);
+            assertEquals(Display.read("GP,PATH"), settings.visible);
+        }
+        assertEquals(new OverlayStyle(true, 17), DisplaySettings.read(null, "true", "17").style);
     }
 
     @Test void unchangedCardsSurviveIdleTicksButProgressUpdatesThem() throws Exception {
@@ -120,7 +173,7 @@ class GuidePanelTest {
             Facts f = TestPlayer.facts(3004, 3937);
             f.wild = f.paid = f.open = true;
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
             View first = snapshot(j, f, show);
             GuideCard hud = GuideCard.hud();
@@ -162,7 +215,7 @@ class GuidePanelTest {
             Journey j = new Journey();
             Facts f = TestPlayer.facts(3164, 3487);
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
             Step first = Route.CHAPTERS.get(Section.MTA).get(0);
             j.setFinished(first, true);
@@ -191,7 +244,7 @@ class GuidePanelTest {
             Journey j = new Journey();
             Set<Display> show = EnumSet.allOf(Display.class);
             AtomicReference<Set<Display>> visible = new AtomicReference<>(show);
-            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), visible::set);
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), settings -> visible.set(settings.visible));
             panel.onActivate();
             Facts f = TestPlayer.facts(3005, 3958);
             f.food = 17;
@@ -236,7 +289,7 @@ class GuidePanelTest {
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<Journey> current = new AtomicReference<>(new Journey());
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(current.get()), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(current.get()), ignored -> {});
             panel.onActivate();
             Facts f = TestPlayer.facts(3090, 3475);
             f.coins = 0;
@@ -271,7 +324,7 @@ class GuidePanelTest {
             Journey j = new Journey();
             j.select(Route.lookup("endPvm"));
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
             panel.showView("test", snapshot(j, TestPlayer.facts(3090, 3475), show));
             assertTrue(Route.PVM.endsWith("/PvM_Route"));
@@ -279,7 +332,7 @@ class GuidePanelTest {
             assertNotNull(find(panel, "Open the PvM route  ↗"));
             assertNotNull(find(panel, "Open the wiki chapter  ↗"));
             show.remove(Display.LINKS);
-            panel.setVisibility(show);
+            panel.setDisplay(new DisplaySettings(show, OverlayStyle.DEFAULT));
             assertNull(find(panel, "Open the PvM route  ↗"));
             assertNull(find(panel, "Open the wiki chapter  ↗"));
         });
@@ -292,7 +345,7 @@ class GuidePanelTest {
             Facts f = TestPlayer.facts(3090, 3475);
             Set<Display> show = EnumSet.allOf(Display.class);
             show.remove(Display.CHECKED);
-            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(new DisplaySettings(show, OverlayStyle.DEFAULT), (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
             panel.showView("test", snapshot(j, f, show));
             checkbox(panel, j.selected()).doClick(0);
@@ -349,7 +402,7 @@ class GuidePanelTest {
             int[] balances = {351, 200, 3515, 273};
             for (int i = 0; i < balances.length; i++) f.readings.put(spell.counters.get(i), balances[i]);
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
             View v = snapshot(j, f, show);
             panel.showView("sample", v);

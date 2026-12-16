@@ -3,6 +3,7 @@ package com.prifguide;
 import static com.prifguide.CharacterProgress.GROUP;
 import com.prifguide.render.Art;
 import com.prifguide.render.Display;
+import com.prifguide.render.DisplaySettings;
 import com.prifguide.render.GuideOverlay;
 import com.prifguide.render.GuidePanel;
 import com.prifguide.render.Markers;
@@ -10,7 +11,6 @@ import com.prifguide.render.View;
 import com.prifguide.route.Facts;
 import com.prifguide.route.Journey;
 import com.prifguide.route.Step;
-import java.util.Set;
 import java.util.function.Consumer;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
@@ -70,14 +70,15 @@ public final class PrifGuidePlugin extends Plugin {
         if (session == null) return;
         SwingUtilities.invokeLater(() -> {
             if (session != active) return;
-            Set<Display> settings = readDisplay();
-            session.panel.setVisibility(settings);
+            DisplaySettings settings = readDisplay();
+            session.panel.setDisplay(settings);
             session.applyDisplay(settings);
         });
     }
 
-    private Set<Display> readDisplay() {
-        return Set.copyOf(Display.read(config.getConfiguration(GROUP, "hidden")));
+    private DisplaySettings readDisplay() {
+        return DisplaySettings.read(config.getConfiguration(GROUP, "hidden"),
+            config.getConfiguration(GROUP, "textOnly"), config.getConfiguration(GROUP, "overlayFontSize"));
     }
 
     @Subscribe public void onGameTick(GameTick tick) {
@@ -101,25 +102,27 @@ public final class PrifGuidePlugin extends Plugin {
         private final NavigationButton nav;
 
         // Owned by the client thread after startup.
-        private Set<Display> visible;
+        private DisplaySettings display;
         private CharacterProgress progress;
 
         Session() {
-            visible = readDisplay();
-            panel = new GuidePanel(visible, this::edit, this::display);
+            display = readDisplay();
+            panel = new GuidePanel(display, this::edit, this::saveDisplay);
             nav = NavigationButton.builder().tooltip("Prif Guide").icon(Art.icon()).priority(6).panel(panel).build();
         }
 
-        private void display(Set<Display> show) {
+        private void saveDisplay(DisplaySettings settings) {
             if (active != this) return;
-            config.setConfiguration(GROUP, "hidden", Display.hidden(show));
-            applyDisplay(show);
+            config.setConfiguration(GROUP, "hidden", Display.hidden(settings.visible));
+            config.setConfiguration(GROUP, "textOnly", settings.style.textOnly);
+            config.setConfiguration(GROUP, "overlayFontSize", settings.style.fontSize);
+            applyDisplay(settings);
         }
 
-        private void applyDisplay(Set<Display> settings) {
+        private void applyDisplay(DisplaySettings settings) {
             clientThread.invokeLater(() -> {
                 if (active != this) return;
-                visible = settings;
+                display = settings;
                 render();
             });
         }
@@ -156,7 +159,7 @@ public final class PrifGuidePlugin extends Plugin {
 
         private void render() {
             if (progress == null || client.getGameState() != GameState.LOGGED_IN) return;
-            View view = new View(progress.journey, visible);
+            View view = new View(progress.journey, display);
             markers.update(view);
             hud.update(view);
             publish(progress.profile, view);

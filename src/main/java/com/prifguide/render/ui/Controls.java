@@ -74,6 +74,31 @@ public final class Controls {
         return setting;
     }
 
+    public static JPanel slider(int width, String label, int min, int max, int initial, String suffix, IntConsumer action) {
+        JPanel panel = new JPanel(new BorderLayout(6, 0));
+        panel.setOpaque(false);
+        panel.setPreferredSize(new Dimension(width, 30));
+        JLabel name = new JLabel("  " + label);
+        name.setFont(SMALL);
+        name.setForeground(TEXT);
+        JLabel value = new JLabel(initial + suffix);
+        value.setFont(SMALL);
+        value.setForeground(MINT);
+        JSlider slider = new JSlider(min, max, initial);
+        slider.setOpaque(false);
+        slider.setForeground(MINT);
+        name.setLabelFor(slider);
+        slider.getAccessibleContext().setAccessibleName(label);
+        slider.addChangeListener(e -> {
+            value.setText(slider.getValue() + suffix);
+            if (!slider.getValueIsAdjusting()) action.accept(slider.getValue());
+        });
+        panel.add(name, BorderLayout.WEST);
+        panel.add(slider, BorderLayout.CENTER);
+        panel.add(value, BorderLayout.EAST);
+        return panel;
+    }
+
     public static JPanel checkItem(String id, String label, boolean completed, boolean selected,
                                    Consumer<Boolean> onCheck, Runnable onSelect) {
         JPanel item = new JPanel(new BorderLayout());
