@@ -60,6 +60,53 @@ class GuidePanelTest {
         assertEquals(0.5, v.meters.get(1).fraction);
     }
 
+    @Test void inactivePanelDefersChangesAndEditsTheLatestCharacterOnActivation() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = new Journey();
+            Facts f = JourneyTest.facts(3090, 3475);
+            Set<Display> show = EnumSet.allOf(Display.class);
+            AtomicReference<String> edited = new AtomicReference<>();
+            GuidePanel panel = new GuidePanel(show, (key, action) -> edited.set(key), ignored -> {});
+            panel.showView("first", snapshot(j, f, show));
+            assertNull(find(panel, "Route"));
+            panel.onActivate();
+            JButton original = find(panel, "Route");
+            assertNotNull(original);
+            panel.onDeactivate();
+            j.select(Route.lookup("laps"));
+            panel.showView("second", snapshot(j, f, show));
+            assertSame(original, find(panel, "Route"));
+            assertNull(find(panel, "+1 lap"));
+            panel.onActivate();
+            click(panel, "+1 lap");
+            assertEquals("second", edited.get());
+            panel.onDeactivate();
+            panel.showView(null, null);
+            panel.onActivate();
+            assertNull(find(panel, "+1 lap"));
+        });
+    }
+
+    @Test void profileVisibilityReplacesSettingsWithoutWritingThemBack() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AtomicReference<Set<Display>> saved = new AtomicReference<>();
+            GuidePanel panel = new GuidePanel(EnumSet.allOf(Display.class), (key, action) -> {}, saved::set);
+            panel.onActivate();
+            click(panel, "Display");
+            panel.setVisibility(Set.of(Display.HUD));
+            assertNull(saved.get());
+            assertTrue(find(panel, Display.HUD.label).getText().contains("✓"));
+            assertFalse(find(panel, Display.XP.label).getText().contains("✓"));
+            click(panel, Display.XP.label);
+            assertEquals(Set.of(Display.HUD, Display.XP), saved.get());
+            panel.onDeactivate();
+            panel.setVisibility(Set.of(Display.MINIMAP));
+            panel.onActivate();
+            click(panel, Display.GP.label);
+            assertEquals(Set.of(Display.MINIMAP, Display.GP), saved.get());
+        });
+    }
+
     @Test void unchangedCardsSurviveIdleTicksButProgressUpdatesThem() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = new Journey();
@@ -67,15 +114,16 @@ class GuidePanelTest {
             Facts f = JourneyTest.facts(3004, 3937);
             f.wild = f.paid = f.open = true;
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(show, action -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            panel.onActivate();
             View first = snapshot(j, f, show);
-            panel.showView(first);
+            panel.showView("test", first);
             JLabel card = Stream.of(panel.getComponents()).filter(JLabel.class::isInstance)
                 .map(JLabel.class::cast).filter(c -> c.getIcon() != null).findFirst().orElseThrow();
             var icon = card.getIcon();
             j.setFinished(Route.lookup("plan"), true);
             View idle = snapshot(j, f, show);
-            panel.showView(idle);
+            panel.showView("test", idle);
             assertSame(icon, card.getIcon());
             assertTrue(idle.sameCard(first, false));
             show.remove(Display.INSTRUCTION);
@@ -83,9 +131,12 @@ class GuidePanelTest {
             assertFalse(withoutText.sameCard(first, false));
             assertTrue(withoutText.sameCard(first, true));
             click(panel, "Display");
+            JButton setting = find(panel, Display.XP.label);
+            j.setTarget(150);
             j.adjust(1);
             View progressed = snapshot(j, f, show);
-            panel.showView(progressed);
+            panel.showView("test", progressed);
+            assertSame(setting, find(panel, Display.XP.label));
             assertSame(icon, card.getIcon());
             assertFalse(progressed.sameCard(withoutText, false));
             click(panel, "Route");
@@ -98,7 +149,8 @@ class GuidePanelTest {
             Journey j = new Journey();
             Set<Display> show = EnumSet.allOf(Display.class);
             AtomicReference<Set<Display>> visible = new AtomicReference<>(show);
-            GuidePanel panel = new GuidePanel(show, action -> action.accept(j), visible::set);
+            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), visible::set);
+            panel.onActivate();
             Facts f = JourneyTest.facts(3005, 3958);
             f.food = 17;
             f.paid = f.open = f.wild = true;
@@ -112,7 +164,7 @@ class GuidePanelTest {
             j.adjust(31);
             j.observe(f);
             View v = new View(f, j, JourneyTest.step("laps", f), show);
-            panel.showView(v);
+            panel.showView("test", v);
             BufferedImage route = paint(panel);
             click(panel, "150");
             assertEquals(150, j.target());
@@ -131,7 +183,7 @@ class GuidePanelTest {
             }
             click(panel, "Restore all visuals");
             assertEquals(show, visible.get());
-            panel.showView(null);
+            panel.showView(null, null);
             click(panel, "Route");
             paint(panel);
             if (Boolean.getBoolean("prif.preview")) preview(route, display, v);
@@ -142,12 +194,13 @@ class GuidePanelTest {
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<Journey> current = new AtomicReference<>(new Journey());
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(show, action -> action.accept(current.get()), ignored -> {});
+            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(current.get()), ignored -> {});
+            panel.onActivate();
             Facts f = JourneyTest.facts(3090, 3475);
             f.coins = 0;
             for (boolean checked : new boolean[]{true, false}) {
                 for (var list : java.util.List.of(Route.MAIN, Route.EXTRAS)) {
-                    panel.showView(snapshot(current.get(), f, show));
+                    panel.showView("test", snapshot(current.get(), f, show));
                     click(panel, list == Route.MAIN ? "Route" : "Extras");
                     for (Step step : list) {
                         JCheckBox b = checkbox(panel, step);
@@ -159,7 +212,7 @@ class GuidePanelTest {
                         restored.observe(f);
                         current.set(restored);
                         assertEquals(checked, restored.done().contains(step.id), step.id);
-                        panel.showView(snapshot(restored, f, show));
+                        panel.showView("test", snapshot(restored, f, show));
                         assertEquals(checked, checkbox(panel, step).isSelected(), step.id);
                     }
                 }
@@ -175,24 +228,25 @@ class GuidePanelTest {
             Facts f = JourneyTest.facts(3090, 3475);
             Set<Display> show = EnumSet.allOf(Display.class);
             show.remove(Display.CHECKED);
-            GuidePanel panel = new GuidePanel(show, action -> action.accept(j), ignored -> {});
-            panel.showView(snapshot(j, f, show));
+            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            panel.onActivate();
+            panel.showView("test", snapshot(j, f, show));
             click(panel, "Mark finished");
             j.observe(f);
-            panel.showView(snapshot(j, f, show));
+            panel.showView("test", snapshot(j, f, show));
             assertTrue(checkbox(panel, j.selected()).isSelected());
             click(panel, "Mark unfinished");
             f.xp.put(Skill.AGILITY, 737627);
             f.stored = 10_000_000;
             j.observe(f);
-            panel.showView(snapshot(j, f, show));
+            panel.showView("test", snapshot(j, f, show));
             assertFalse(checkbox(panel, j.selected()).isSelected());
             click(panel, "Resume automatic checks");
             j.observe(f);
             assertTrue(j.done().contains("goal"));
             j.select(Route.lookup("pyramid"));
             j.setFinished(j.selected(), false);
-            panel.showView(snapshot(j, f, show));
+            panel.showView("test", snapshot(j, f, show));
             click(panel, "Check and continue");
             assertTrue(j.done().contains("pyramid"));
             assertEquals("watch", j.selected().id);

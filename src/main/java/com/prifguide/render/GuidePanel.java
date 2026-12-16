@@ -8,6 +8,7 @@ import java.awt.*;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.*;
 import net.runelite.client.ui.PluginPanel;
@@ -18,14 +19,16 @@ public final class GuidePanel extends PluginPanel {
     private static final int WIDTH = 213;
     private static final String[] TABS = {"Route", "Extras", "Display"};
     private static final Icon EMPTY = checkboxIcon(false), FINISHED = checkboxIcon(true);
-    private final Consumer<Consumer<Journey>> edit;
+    private final BiConsumer<String, Consumer<Journey>> edit;
     private final Consumer<Set<Display>> visibility;
     private final EnumSet<Display> show = EnumSet.noneOf(Display.class);
     private final JLabel card = new JLabel(), purse = new JLabel();
     private int tab;
+    private boolean active;
+    private String displayedProfile;
     private View view, rendered;
 
-    public GuidePanel(Set<Display> initial, Consumer<Consumer<Journey>> edit, Consumer<Set<Display>> visibility) {
+    public GuidePanel(Set<Display> initial, BiConsumer<String, Consumer<Journey>> edit, Consumer<Set<Display>> visibility) {
         this.edit = edit;
         this.visibility = visibility;
         show.addAll(initial);
@@ -38,26 +41,45 @@ public final class GuidePanel extends PluginPanel {
         purse.setForeground(GOLD);
         purse.setFont(SMALL);
         purse.setHorizontalAlignment(SwingConstants.CENTER);
+    }
+
+    @Override public void onActivate() {
+        active = true;
         rebuild();
     }
 
-    public void showView(View next) {
-        boolean rebuild = view == null || next == null || next.selected != view.selected || next.manual != view.manual
-            || !next.done.equals(view.done) || next.target != view.target || next.goldMillions != view.goldMillions || next.later != view.later
-            || !next.facts.kit.equals(view.facts.kit) && "kit".equals(next.selected.id);
-        boolean jump = next != null && view != null && next.selected != view.selected;
+    @Override public void onDeactivate() {
+        active = false;
+    }
+
+    public void setVisibility(Set<Display> visible) {
+        if (show.equals(visible)) return;
+        show.clear();
+        show.addAll(visible);
+        rebuild();
+    }
+
+    public void showView(String profileKey, View next) {
+        displayedProfile = profileKey;
+        View previous = view;
         view = next;
-        if (view == null) {
-            rendered = null;
-            card.setIcon(null);
-        } else if (tab != 2) {
-            if (!view.sameCard(rendered, true)) card.setIcon(new ImageIcon(Art.render(view, WIDTH, true)));
-            if (rendered == null || rendered.facts.stored != view.facts.stored || rendered.facts.coins != view.facts.coins)
-                purse.setText("LMS   " + View.number(view.facts.stored) + "    •    Cash  " + View.number(view.facts.coins));
-            rendered = view;
+        if (!active || tab == 2 || previous == next) return;
+        if (previous == null || next == null || next.selected != previous.selected || next.manual != previous.manual
+            || !next.done.equals(previous.done) || next.target != previous.target
+            || next.goldMillions != previous.goldMillions || next.later != previous.later
+            || "kit".equals(next.selected.id) && !next.facts.kit.equals(previous.facts.kit)) {
+            rebuild();
+            if (previous != null && next != null && next.selected != previous.selected) top();
+        } else {
+            updateCard();
         }
-        if (rebuild) rebuild();
-        if (jump) top();
+    }
+
+    private void updateCard() {
+        if (!view.sameCard(rendered, true)) card.setIcon(new ImageIcon(Art.render(view, WIDTH, true)));
+        if (rendered == null || rendered.facts.stored != view.facts.stored || rendered.facts.coins != view.facts.coins)
+            purse.setText("LMS   " + View.number(view.facts.stored) + "    •    Cash  " + View.number(view.facts.coins));
+        rendered = view;
     }
 
     private void top() {
@@ -66,12 +88,12 @@ public final class GuidePanel extends PluginPanel {
 
     private void switchTab(int index) {
         tab = index;
-        if (index != 2 && view != null) showView(view);
         rebuild();
         top();
     }
 
     private void rebuild() {
+        if (!active) return;
         removeAll();
         add(new Header());
         JPanel tabs = row();
@@ -83,9 +105,12 @@ public final class GuidePanel extends PluginPanel {
         if (tab == 2) {
             settings();
         } else if (view == null) {
+            rendered = null;
+            card.setIcon(null);
             add(caption("Log in to load your checklist", SOFT));
             if (show.contains(Display.LINKS)) link("Walkthrough on OSRS Wiki", Route.GUIDE);
         } else {
+            updateCard();
             add(card);
             if (show.contains(Display.GP) && (!view.selected.group.optional || view.selected.id.equals("alternative")))
                 add(purse);
@@ -121,7 +146,7 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void change(Consumer<Journey> action) {
-        edit.accept(action);
+        if (displayedProfile != null) edit.accept(displayedProfile, action);
     }
 
     private void context(Step step) {
@@ -170,9 +195,12 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void customTarget() {
+        // A modal dialog still processes incoming profile changes on the Swing event thread.
+        String profile = displayedProfile;
+        if (profile == null) return;
         JSpinner n = new JSpinner(new SpinnerNumberModel(view.target, 1, 9999, 1));
         if (JOptionPane.showConfirmDialog(this, n, "Trip target in laps", JOptionPane.OK_CANCEL_OPTION)
-            == JOptionPane.OK_OPTION) {
+            == JOptionPane.OK_OPTION && profile.equals(displayedProfile)) {
             try {
                 n.commitEdit();
                 int target = (int) n.getValue();

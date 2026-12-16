@@ -21,6 +21,7 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
@@ -62,6 +63,21 @@ public final class PrifGuidePlugin extends Plugin {
         clientThread.invokeLater(() -> session.markers.update(null));
     }
 
+    @Subscribe public void onProfileChanged(ProfileChanged event) {
+        Session session = active;
+        if (session == null) return;
+        SwingUtilities.invokeLater(() -> {
+            if (session != active) return;
+            Set<Display> settings = readDisplay();
+            session.panel.setVisibility(settings);
+            session.applyDisplay(settings);
+        });
+    }
+
+    private Set<Display> readDisplay() {
+        return Set.copyOf(Display.read(config.getConfiguration(GROUP, "hidden")));
+    }
+
     @Subscribe public void onGameTick(GameTick tick) {
         Session session = active;
         if (session != null && client.getGameState() == GameState.LOGGED_IN) session.tick();
@@ -81,7 +97,6 @@ public final class PrifGuidePlugin extends Plugin {
         private final Markers markers = new Markers(PrifGuidePlugin.this, client, map);
         private final GuidePanel panel;
         private final NavigationButton nav;
-        private String displayedProfile; // Swing only
 
         // Owned by the client thread after startup.
         private Set<Display> visible;
@@ -89,24 +104,26 @@ public final class PrifGuidePlugin extends Plugin {
         private String profile, saved;
 
         Session() {
-            visible = Set.copyOf(Display.read(config.getConfiguration(GROUP, "hidden")));
+            visible = readDisplay();
             panel = new GuidePanel(visible, this::edit, this::display);
             nav = NavigationButton.builder().tooltip("Prif Guide").icon(Art.icon()).priority(6).panel(panel).build();
         }
 
         private void display(Set<Display> show) {
             if (active != this) return;
-            Set<Display> snapshot = Set.copyOf(show);
-            config.setConfiguration(GROUP, "hidden", Display.hidden(snapshot));
+            config.setConfiguration(GROUP, "hidden", Display.hidden(show));
+            applyDisplay(show);
+        }
+
+        private void applyDisplay(Set<Display> settings) {
             clientThread.invokeLater(() -> {
                 if (active != this) return;
-                visible = snapshot;
+                visible = settings;
                 render();
             });
         }
 
-        private void edit(Consumer<Journey> change) {
-            String key = displayedProfile;
+        private void edit(String key, Consumer<Journey> change) {
             if (key == null) return;
             clientThread.invokeLater(() -> {
                 if (active != this || !key.equals(profile) || !key.equals(config.getRSProfileKey())) return;
@@ -156,8 +173,7 @@ public final class PrifGuidePlugin extends Plugin {
         private void publish(String key, View view) {
             SwingUtilities.invokeLater(() -> {
                 if (active != this) return;
-                displayedProfile = key;
-                panel.showView(view);
+                panel.showView(key, view);
             });
         }
     }
