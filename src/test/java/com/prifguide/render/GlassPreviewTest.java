@@ -36,7 +36,7 @@ class GlassPreviewTest {
             for (GlassTheme theme : GlassTheme.values()) {
                 DisplaySettings settings = new DisplaySettings(visible, OverlayStyle.DEFAULT.withTheme(theme));
                 View view = new View(journey, settings);
-                GuidePanel panel = new GuidePanel(settings, (key, action) -> action.accept(journey), ignored -> {});
+                GuidePanel panel = new GuidePanel(settings, (key, action, selecting) -> action.accept(journey), ignored -> {});
                 panel.onActivate();
                 panel.showView("sample", view);
                 BufferedImage card = hud.render(view, panel.showsInstruction());

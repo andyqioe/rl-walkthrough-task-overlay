@@ -2,7 +2,7 @@ package com.prifguide;
 
 import static com.prifguide.CharacterProgress.GROUP;
 import com.prifguide.quest.QuestGuidance;
-import com.prifguide.quest.QuestHelperReader;
+import com.prifguide.quest.QuestHelperBridge;
 import com.prifguide.render.Art;
 import com.prifguide.render.Display;
 import com.prifguide.render.DisplaySettings;
@@ -20,6 +20,8 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.Player;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.gameval.InventoryID;
@@ -57,7 +59,7 @@ public final class PrifGuidePlugin extends Plugin {
     @Override protected void startUp() {
         Session session = new Session();
         for (Plugin plugin : plugins.getPlugins()) {
-            if (QuestHelperReader.PLUGIN.equals(plugin.getClass().getName()) && plugins.isPluginActive(plugin)) {
+            if (QuestHelperBridge.PLUGIN.equals(plugin.getClass().getName()) && plugins.isPluginActive(plugin)) {
                 session.questHelper = plugin;
                 break;
             }
@@ -72,7 +74,7 @@ public final class PrifGuidePlugin extends Plugin {
     @Subscribe public void onPluginChanged(PluginChanged event) {
         Session session = active;
         Plugin plugin = event.getPlugin();
-        if (session == null || !QuestHelperReader.PLUGIN.equals(plugin.getClass().getName())) return;
+        if (session == null || !QuestHelperBridge.PLUGIN.equals(plugin.getClass().getName())) return;
         clientThread.invokeLater(() -> {
             if (session != active || (!event.isLoaded() && plugin != session.questHelper)) return;
             session.questHelper = event.isLoaded() ? plugin : null;
@@ -158,7 +160,7 @@ public final class PrifGuidePlugin extends Plugin {
             });
         }
 
-        private void edit(String key, Consumer<Journey> change) {
+        private void edit(String key, Consumer<Journey> change, boolean selecting) {
             if (key == null) return;
             clientThread.invokeLater(() -> {
                 if (active != this || progress == null || !key.equals(progress.profile)
@@ -166,9 +168,15 @@ public final class PrifGuidePlugin extends Plugin {
                 Journey journey = progress.journey;
                 Step previous = journey.selected();
                 change.accept(journey);
+                Step selected = journey.selected();
+                if ((selecting || previous != selected) && selected.quest != null
+                    && client.getGameState() == GameState.LOGGED_IN) {
+                    if (finished(selected.quest)) journey.completeQuest(selected.quest);
+                    else startQuest(selected.quest);
+                }
                 progress.save();
                 // A newly selected step needs a fresh snapshot of its own inventory or arena counters.
-                if (previous != journey.selected() && !journey.selected().counters.isEmpty()
+                if (previous != selected && !selected.counters.isEmpty()
                     && client.getGameState() == GameState.LOGGED_IN) tick();
                 else render();
             });
@@ -184,14 +192,33 @@ public final class PrifGuidePlugin extends Plugin {
             Facts facts = RuneLiteReader.read(client, local.getWorldLocation(), inv);
             RuneLiteReader.readCounters(client, inv, progress.journey.selected(), facts);
             progress.journey.observe(facts);
+            progress.journey.checkQuests(this::finished);
             progress.save();
             render();
         }
 
-        private QuestGuidance readQuest() {
-            if (questHelper == null || !display.visible.contains(Display.QUEST_HELPER)) return null;
+        private boolean finished(Quest quest) {
+            return quest.getState(client) == QuestState.FINISHED;
+        }
+
+        private boolean followsHelper() {
+            return questHelper != null && display.visible.contains(Display.QUEST_HELPER);
+        }
+
+        private void startQuest(Quest quest) {
+            if (!followsHelper()) return;
             try {
-                return QuestHelperReader.read(questHelper);
+                if (!QuestHelperBridge.start(questHelper, quest))
+                    LOG.debug("No Quest Helper entry for {}", quest.getName());
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+                LOG.warn("Cannot start the helper for {}", quest.getName(), ex);
+            }
+        }
+
+        private QuestGuidance readQuest() {
+            if (!followsHelper()) return null;
+            try {
+                return QuestHelperBridge.read(questHelper);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
                 if (!warned) LOG.warn("Cannot read Quest Helper. Using walkthrough guidance.", ex);
                 warned = true;

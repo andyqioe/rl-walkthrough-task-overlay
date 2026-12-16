@@ -8,13 +8,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
+import net.runelite.api.Quest;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.util.Text;
 
-/** Read public getters across the Plugin Hub class loader without linking or bundling Quest Helper. */
-public final class QuestHelperReader {
+/** Use the public Quest Helper API across the Plugin Hub class loader. */
+public final class QuestHelperBridge {
     public static final String PLUGIN = "com.questhelper.QuestHelperPlugin";
-    private static final Set<String> GETTERS = Set.of("getSelectedQuest", "getCurrentStep", "getActiveStep",
+    private static final Set<String> GETTERS = Set.of("getQuestManager", "getSelectedQuest", "getCurrentStep", "getActiveStep",
         "getDisplayedQuestName", "getOverlayText", "getText", "getWorldTooltipText",
         "getDefinedPoint", "getWorldPoint", "isInCutscene", "isAllowInCutscene");
     private static final Pattern BREAKS = Pattern.compile("(?i)<br\\s*/?>");
@@ -38,7 +39,31 @@ public final class QuestHelperReader {
         }
     };
 
-    private QuestHelperReader() {}
+    private QuestHelperBridge() {}
+
+    /** Called only on a player selection. Use the helper instance initialized by its own plugin. */
+    public static boolean start(Object plugin, Quest quest) throws ReflectiveOperationException {
+        Object manager = call(plugin, "getQuestManager");
+        if (manager == null) return false;
+        Class<?> catalogue = plugin.getClass().getClassLoader().loadClass("com.questhelper.questinfo.QuestHelperQuest");
+        Method lookup = catalogue.getMethod("getByName", String.class);
+        Object helper = lookup.invoke(null, helperName(quest));
+        if (helper == null) return false;
+        if (helper == call(plugin, "getSelectedQuest")) return true;
+        // The manager switches helpers itself. Keep the walkthrough sidebar open.
+        manager.getClass().getMethod("startUpQuest", lookup.getReturnType(), boolean.class)
+            .invoke(manager, helper, false);
+        return true;
+    }
+
+    // All ten RFD helpers share the parent ID. The game reports each branch separately.
+    private static String helperName(Quest quest) {
+        switch (quest) {
+            case RECIPE_FOR_DISASTER__ANOTHER_COOKS_QUEST: return "RFD - Start";
+            case RECIPE_FOR_DISASTER__CULINAROMANCER: return "RFD - Finale";
+            default: return quest.getName().replace("Recipe for Disaster - ", "RFD - ");
+        }
+    }
 
     public static QuestGuidance read(Object plugin) throws ReflectiveOperationException {
         Object quest = call(plugin, "getSelectedQuest");

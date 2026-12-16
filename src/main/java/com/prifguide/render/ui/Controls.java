@@ -171,7 +171,7 @@ public final class Controls {
         return panel;
     }
 
-    public JPanel checkItem(String id, String label, boolean completed, int currentStep,
+    public JPanel checkItem(String id, String label, String tooltip, boolean completed, int currentStep,
                             Consumer<Boolean> onCheck, Runnable onSelect) {
         boolean selected = currentStep > 0;
         JPanel item = new JPanel(new BorderLayout()) {
@@ -215,7 +215,7 @@ public final class Controls {
         }
         title.setForeground(completed && !selected ? theme.muted : theme.text);
         title.setHorizontalAlignment(SwingConstants.LEFT);
-        title.setToolTipText(label);
+        title.setToolTipText(tooltip);
         title.setFont(BODY.deriveFont(selected ? Font.BOLD : Font.PLAIN, 12f));
         item.add(title);
         return item;

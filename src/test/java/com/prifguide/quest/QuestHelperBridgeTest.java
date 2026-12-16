@@ -5,7 +5,7 @@ import net.runelite.api.coords.WorldPoint;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-class QuestHelperReaderTest {
+class QuestHelperBridgeTest {
     private static final WorldPoint KITCHEN = new WorldPoint(3206, 3214, 0);
 
     public static class Plugin {
@@ -46,19 +46,19 @@ class QuestHelperReaderTest {
             @Override public List<String> getText() { return List.of("Talk to the Cook."); }
         };
         parent.active = leaf;
-        QuestGuidance first = QuestHelperReader.read(plugin);
+        QuestGuidance first = QuestHelperBridge.read(plugin);
         assertEquals("Cook's Assistant", first.name);
         assertEquals("Read the diary. Talk to the Cook.", first.instruction);
         assertEquals("Cook", first.waypoint.label);
         assertEquals(KITCHEN, first.waypoint.tile);
         leaf.target = KITCHEN.dz(2);
         leaf.overlay = List.of(" <col=ff0000>Climb</col><br>upstairs. ", "", "Find   the egg.");
-        QuestGuidance second = QuestHelperReader.read(plugin);
+        QuestGuidance second = QuestHelperBridge.read(plugin);
         assertEquals("Read the diary. Climb upstairs. Find the egg.", second.instruction);
         assertEquals(KITCHEN.dz(2), second.waypoint.tile);
         assertEquals(KITCHEN, first.waypoint.tile);
         parent.active = new Step();
-        QuestGuidance dialog = QuestHelperReader.read(plugin);
+        QuestGuidance dialog = QuestHelperBridge.read(plugin);
         assertEquals("Read the diary.", dialog.instruction);
         assertNull(dialog.waypoint);
     }
@@ -67,13 +67,13 @@ class QuestHelperReaderTest {
         Detailed step = new Detailed();
         plugin.selected.current = step;
         plugin.cutscene = true;
-        assertNull(QuestHelperReader.read(plugin).waypoint);
+        assertNull(QuestHelperBridge.read(plugin).waypoint);
         step.allowed = true;
-        assertEquals(KITCHEN, QuestHelperReader.read(plugin).waypoint.tile);
+        assertEquals(KITCHEN, QuestHelperBridge.read(plugin).waypoint.tile);
         for (WorldPoint target : new WorldPoint[]{null, new WorldPoint(0, 0, 0),
                 new WorldPoint(16384, 3200, 0), KITCHEN.dz(4), KITCHEN.dz(-1)}) {
             step.target = target;
-            QuestGuidance guidance = QuestHelperReader.read(plugin);
+            QuestGuidance guidance = QuestHelperBridge.read(plugin);
             assertNull(guidance.waypoint);
             assertEquals("Read the diary.", guidance.instruction);
         }
@@ -85,19 +85,19 @@ class QuestHelperReaderTest {
         parent.active = new Step() {
             @Override public List<String> getText() { return List.of("<br />"); }
         };
-        QuestGuidance guidance = QuestHelperReader.read(plugin);
+        QuestGuidance guidance = QuestHelperBridge.read(plugin);
         assertEquals("Read the diary.", guidance.instruction);
         assertNull(guidance.waypoint);
     }
 
     @Test void missingQuestOrCurrentStepReleasesControl() throws Exception {
-        assertNull(QuestHelperReader.read(null));
-        assertNull(QuestHelperReader.read(new Object()));
+        assertNull(QuestHelperBridge.read(null));
+        assertNull(QuestHelperBridge.read(new Object()));
         plugin.selected.current.active = null;
-        assertNull(QuestHelperReader.read(plugin));
+        assertNull(QuestHelperBridge.read(plugin));
         plugin.selected.current = null;
-        assertNull(QuestHelperReader.read(plugin));
+        assertNull(QuestHelperBridge.read(plugin));
         plugin.selected = null;
-        assertNull(QuestHelperReader.read(plugin));
+        assertNull(QuestHelperBridge.read(plugin));
     }
 }

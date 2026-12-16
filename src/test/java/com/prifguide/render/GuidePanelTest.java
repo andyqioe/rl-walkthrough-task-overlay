@@ -35,12 +35,42 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GuidePanelTest {
+    @Test void titleClicksSelectQuestsAndCheckboxClicksOnlyEditProgress() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = new Journey();
+            j.select(Route.lookup("mtaFight"));
+            j.observe(TestPlayer.facts(3201, 3212));
+            Step task = j.selected();
+            AtomicReference<Boolean> selection = new AtomicReference<>();
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> {
+                assertEquals("player", key);
+                selection.set(selecting);
+                action.accept(j);
+            }, ignored -> {});
+            panel.onActivate();
+            panel.showView("player", new View(j, DisplaySettings.DEFAULT));
+            assertNull(selection.get());
+            assertTrue(find(panel, task.title).getToolTipText().contains("Start Quest Helper"));
+            assertTrue(find(panel, "Protect from Melee").getToolTipText().contains("Check manually"));
+            click(panel, task.title);
+            assertTrue(selection.get());
+            assertFalse(j.done().contains(task.id));
+            checkbox(panel, task).doClick(0);
+            assertFalse(selection.get());
+            assertTrue(j.done().contains(task.id));
+            click(panel, "Tree Gnome Village");
+            assertTrue(selection.get());
+            assertSame(Route.lookup("mtaVillage"), j.selected());
+            panel.onDeactivate();
+        });
+    }
+
     @Test void questModeProtectsTheWalkthroughActionAndCanBeDisabledFromTheSidebar() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = TestPlayer.arenaJourney();
             String before = j.encode();
             AtomicReference<DisplaySettings> settings = new AtomicReference<>(DisplaySettings.DEFAULT);
-            GuidePanel panel = new GuidePanel(settings.get(), (key, action) -> fail("Unexpected edit"), settings::set);
+            GuidePanel panel = new GuidePanel(settings.get(), (key, action, selecting) -> fail("Unexpected edit"), settings::set);
             QuestGuidance quest = new QuestGuidance("Cook's Assistant", "Talk to the Cook.", null);
             panel.onActivate();
             panel.showView("player", new View(j, settings.get()));
@@ -107,7 +137,7 @@ class GuidePanelTest {
             Facts f = TestPlayer.facts(3090, 3475);
             Set<Display> show = EnumSet.allOf(Display.class);
             AtomicReference<String> edited = new AtomicReference<>();
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> edited.set(key), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> edited.set(key), ignored -> {});
             panel.showView("first", snapshot(j, f, show));
             assertNull(find(panel, "Route"));
             panel.onActivate();
@@ -131,7 +161,7 @@ class GuidePanelTest {
     @Test void profileVisibilityReplacesSettingsWithoutWritingThemBack() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<Set<Display>> saved = new AtomicReference<>();
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> {}, settings -> saved.set(settings.visible));
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> {}, settings -> saved.set(settings.visible));
             panel.onActivate();
             click(panel, "Display");
             panel.setDisplay(new DisplaySettings(Set.of(Display.HUD), OverlayStyle.DEFAULT));
@@ -159,7 +189,7 @@ class GuidePanelTest {
     @Test void overlayControlsFollowProfilesAndRestoreWithoutChangingOtherSettings() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<DisplaySettings> saved = new AtomicReference<>();
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> fail(), saved::set);
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> fail(), saved::set);
             panel.onActivate();
             click(panel, "Display");
             assertEquals(13, fontSlider(panel).getValue());
@@ -206,7 +236,7 @@ class GuidePanelTest {
             AtomicReference<DisplaySettings> saved = new AtomicReference<>();
             DisplaySettings initial = DisplaySettings.read("PATH", "true", "17", "future-palette");
             assertEquals(GlassTheme.TIDE, initial.style.theme);
-            GuidePanel panel = new GuidePanel(initial, (key, action) -> fail(), saved::set);
+            GuidePanel panel = new GuidePanel(initial, (key, action, selecting) -> fail(), saved::set);
             panel.onActivate();
             click(panel, "Display");
             for (GlassTheme next : List.of(GlassTheme.PEARL, GlassTheme.PRISM, GlassTheme.TIDE)) {
@@ -244,7 +274,7 @@ class GuidePanelTest {
             Facts f = TestPlayer.facts(3004, 3937);
             f.wild = f.paid = f.open = true;
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> action.accept(j), ignored -> {});
             panel.onActivate();
             View first = snapshot(j, f, show);
             GuideCard hud = GuideCard.hud();
@@ -289,7 +319,7 @@ class GuidePanelTest {
             Journey j = new Journey();
             Facts f = TestPlayer.facts(3164, 3487);
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> action.accept(j), ignored -> {});
             panel.onActivate();
             Step first = Route.CHAPTERS.get(Section.MTA).get(0);
             j.setFinished(first, true);
@@ -318,7 +348,7 @@ class GuidePanelTest {
             Journey j = new Journey();
             Set<Display> show = EnumSet.allOf(Display.class);
             AtomicReference<Set<Display>> visible = new AtomicReference<>(show);
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), settings -> visible.set(settings.visible));
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> action.accept(j), settings -> visible.set(settings.visible));
             panel.onActivate();
             Facts f = TestPlayer.facts(3005, 3958);
             f.food = 17;
@@ -363,7 +393,7 @@ class GuidePanelTest {
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<Journey> current = new AtomicReference<>(new Journey());
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(current.get()), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> action.accept(current.get()), ignored -> {});
             panel.onActivate();
             Facts f = TestPlayer.facts(3090, 3475);
             f.coins = 0;
@@ -398,7 +428,7 @@ class GuidePanelTest {
             Journey j = new Journey();
             j.select(Route.lookup("endPvm"));
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> action.accept(j), ignored -> {});
             panel.onActivate();
             panel.showView("test", snapshot(j, TestPlayer.facts(3090, 3475), show));
             assertTrue(Route.PVM.endsWith("/PvM_Route"));
@@ -419,7 +449,7 @@ class GuidePanelTest {
             Facts f = TestPlayer.facts(3090, 3475);
             Set<Display> show = EnumSet.allOf(Display.class);
             show.remove(Display.CHECKED);
-            GuidePanel panel = new GuidePanel(new DisplaySettings(show, OverlayStyle.DEFAULT), (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(new DisplaySettings(show, OverlayStyle.DEFAULT), (key, action, selecting) -> action.accept(j), ignored -> {});
             panel.onActivate();
             panel.showView("test", snapshot(j, f, show));
             checkbox(panel, j.selected()).doClick(0);
@@ -463,7 +493,7 @@ class GuidePanelTest {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = TestPlayer.arenaJourney();
             Set<Display> show = EnumSet.allOf(Display.class);
-            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action) -> action.accept(j), ignored -> {});
+            GuidePanel panel = new GuidePanel(DisplaySettings.DEFAULT, (key, action, selecting) -> action.accept(j), ignored -> {});
             panel.onActivate();
             View v = new View(j, show);
             panel.showView("sample", v);

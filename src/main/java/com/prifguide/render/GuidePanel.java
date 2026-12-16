@@ -10,7 +10,6 @@ import com.prifguide.route.Step;
 import java.awt.*;
 import java.util.Locale;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.*;
 import net.runelite.client.ui.PluginPanel;
@@ -20,9 +19,14 @@ import static com.prifguide.render.ui.Controls.row;
 import static com.prifguide.render.ui.Theme.SMALL;
 
 public final class GuidePanel extends PluginPanel {
+    @FunctionalInterface
+    public interface Editor {
+        void apply(String profile, Consumer<Journey> action, boolean selecting);
+    }
+
     private static final int WIDTH = GuideCard.SIDEBAR_WIDTH;
     private static final String[] TABS = {"Route", "Extras", "Display"};
-    private final BiConsumer<String, Consumer<Journey>> edit;
+    private final Editor edit;
     private final Consumer<DisplaySettings> saveDisplay;
     private DisplaySettings display;
     private Controls widgets;
@@ -37,7 +41,7 @@ public final class GuidePanel extends PluginPanel {
     private View view;
     private int stored = -1, coins = -1;
 
-    public GuidePanel(DisplaySettings initial, BiConsumer<String, Consumer<Journey>> edit, Consumer<DisplaySettings> saveDisplay) {
+    public GuidePanel(DisplaySettings initial, Editor edit, Consumer<DisplaySettings> saveDisplay) {
         this.edit = edit;
         this.saveDisplay = saveDisplay;
         display = initial;
@@ -196,6 +200,8 @@ public final class GuidePanel extends PluginPanel {
                 if (needsCard()) add(card);
                 walkthroughControls(selected);
             }
+            if (view.manual) add(widgets.button("Resume automatic checks", false,
+                () -> change(j -> j.resumeTracking(selected))));
             checklist(tab == 0 ? Route.CHAPTERS.get(selected.group.chapter()) : Route.EXTRAS);
             if (display.visible.contains(Display.LINKS)) add(link("Open the wiki chapter", Route.guideFor(selected)));
         }
@@ -227,8 +233,6 @@ public final class GuidePanel extends PluginPanel {
             }));
         controls.add(action, BorderLayout.CENTER);
         add(controls);
-        if (view.manual) add(widgets.button("Resume automatic checks", false,
-            () -> change(j -> j.resumeTracking(selected))));
         context(selected);
     }
 
@@ -248,7 +252,7 @@ public final class GuidePanel extends PluginPanel {
             boolean selected = section == view.selected.group.chapter() && !view.selected.group.optional;
             JButton entry = widgets.button(section.chapterTitle() + "   " + count(tasks), selected, () -> {
                 Step next = tasks.stream().filter(s -> !view.done.contains(s.id)).findFirst().orElse(tasks.get(0));
-                change(j -> j.select(next));
+                select(next);
                 switchTab(0);
             });
             entry.setHorizontalAlignment(SwingConstants.LEFT);
@@ -259,7 +263,12 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void change(Consumer<Journey> action) {
-        if (displayedProfile != null) edit.accept(displayedProfile, action);
+        if (displayedProfile != null) edit.apply(displayedProfile, action, false);
+    }
+
+    private void select(Step step) {
+        // Clicking the current title can restart a helper the player stopped.
+        if (displayedProfile != null) edit.apply(displayedProfile, j -> j.select(step), true);
     }
 
     private void context(Step step) {
@@ -329,11 +338,18 @@ public final class GuidePanel extends PluginPanel {
                     add(caption(WIDTH, label, theme.muted));
                     heading = false;
                 }
-                add(widgets.checkItem(step.id, step.title, completed, view.selected == step ? index + 1 : 0,
-                    finished -> change(j -> j.setFinished(step, finished)), () -> change(j -> j.select(step))));
+                add(widgets.checkItem(step.id, step.title, taskHint(step), completed, view.selected == step ? index + 1 : 0,
+                    finished -> change(j -> j.setFinished(step, finished)), () -> select(step)));
             }
             start = end;
         }
+    }
+
+    private String taskHint(Step step) {
+        if (step.quest == null) return step.title;
+        String helper = display.visible.contains(Display.QUEST_HELPER) ? "Start Quest Helper" : "Quest";
+        return helper + " — " + step.quest.getName()
+            + (step.checkOnQuestFinish ? "  ·  Supports automatic checks" : "  ·  Check manually");
     }
 
     private void changeDisplay(DisplaySettings next) {
@@ -353,7 +369,7 @@ public final class GuidePanel extends PluginPanel {
             if (d == Display.CHECKED) add(caption(WIDTH, "CHECKLIST", theme.accent));
             JButton toggle = widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d)));
             if (d == Display.QUEST_HELPER)
-                toggle.setToolTipText("Use the active quest's instructions and destination until you stop the quest.");
+                toggle.setToolTipText("Start the selected quest helper and follow its instructions and destination.");
             add(toggle);
             if (d == Display.HUD) {
                 OverlayStyle style = display.style;
