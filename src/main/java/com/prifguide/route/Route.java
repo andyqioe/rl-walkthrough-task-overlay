@@ -21,7 +21,7 @@ public final class Route {
     private static final String WIKI = "https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#";
     public static final String GUIDE = WIKI + PREP.anchor;
     public static String guideFor(Step step) { return WIKI + step.group.anchor; }
-    public static final String PVM = "https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide/PvM";
+    public static final String PVM = "https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide/PvM_Route";
     public static final String TANK = "https://www.youtube.com/watch?v=S94I5prLKCY";
     public static final String REGEAR = "https://www.youtube.com/watch?v=GNUDQGTSLH0";
     public static final String MONEY = "https://oldschool.runescape.wiki/w/Ultimate_Ironman_Guide/MoneyMaking";

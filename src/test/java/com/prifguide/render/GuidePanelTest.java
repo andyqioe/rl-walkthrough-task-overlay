@@ -255,6 +255,25 @@ class GuidePanelTest {
         });
     }
 
+    @Test void epilogueLinksFollowTheSidebarVisibilitySetting() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = new Journey();
+            j.select(Route.lookup("endPvm"));
+            Set<Display> show = EnumSet.allOf(Display.class);
+            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            panel.onActivate();
+            panel.showView("test", snapshot(j, TestPlayer.facts(3090, 3475), show));
+            assertTrue(Route.PVM.endsWith("/PvM_Route"));
+            assertTrue(Route.guideFor(j.selected()).endsWith("#Epilogue_and_PvM_Guide"));
+            assertNotNull(find(panel, "Open the PvM route  ↗"));
+            assertNotNull(find(panel, "Open the wiki chapter  ↗"));
+            show.remove(Display.LINKS);
+            panel.setVisibility(show);
+            assertNull(find(panel, "Open the PvM route  ↗"));
+            assertNull(find(panel, "Open the wiki chapter  ↗"));
+        });
+    }
+
     @Test void activeStepCanBeReopenedWithFinishedTasksHidden() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = new Journey();
