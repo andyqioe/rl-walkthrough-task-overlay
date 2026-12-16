@@ -71,11 +71,11 @@ public final class Markers extends Overlay {
         object = null;
         npc = null;
         trail = List.of();
-        Waypoint waypoint = v == null ? null : v.step.waypoint;
+        Waypoint waypoint = v == null ? null : v.waypoint;
         // The screen position changes each frame, but the pill only changes with its content or style.
-        if (waypoint == null || !v.show.contains(Display.LABEL)) label = null;
+        if (waypoint == null || v.sceneTarget == null || !v.show.contains(Display.LABEL)) label = null;
         else if (label == null || !v.style.equals(previous.style)
-            || !waypoint.label.equals(previous.step.waypoint.label)) {
+            || !waypoint.label.equals(previous.waypoint.label)) {
             label = labelImage(waypoint.label, v.style);
         }
         if (pin != null && (waypoint == null || !v.show.contains(Display.MAP)
@@ -84,14 +84,15 @@ public final class Markers extends Overlay {
             pin = null;
         }
         if (waypoint == null) return;
-        WorldPoint target = waypoint.tile;
         if (pin == null && v.show.contains(Display.MAP)) {
-            pin = new WorldMapPoint(target, Art.icon());
+            pin = new WorldMapPoint(waypoint.tile, Art.icon());
             pin.setName("Prif Guide");
             pin.setTooltip(waypoint.label);
             pin.setSnapToEdge(true);
             map.add(pin);
         }
+        WorldPoint target = v.sceneTarget;
+        if (target == null) return;
         boolean highlight = v.show.contains(Display.HIGHLIGHT) && (waypoint.hasNpcs() || !waypoint.objects.isEmpty())
             && target.distanceTo(v.facts.point) < 60;
         boolean walk = !waypoint.offshore && v.show.contains(Display.PATH);
@@ -109,7 +110,7 @@ public final class Markers extends Overlay {
                 }
             }
         }
-        if (!waypoint.objects.isEmpty()) object = findObject(world, waypoint);
+        if (!waypoint.objects.isEmpty()) object = findObject(world, waypoint, target);
     }
 
     static List<WorldPoint> pathDots(List<WorldPoint> path, WorldPoint target, boolean showTile) {
@@ -118,15 +119,15 @@ public final class Markers extends Overlay {
     }
 
     private boolean active() {
-        if (view == null || view.step.waypoint == null) return false;
+        if (view == null || view.waypoint == null || view.sceneTarget == null) return false;
         WorldView world = client.getTopLevelWorldView();
-        return world != null && !world.isInstance() && world.getPlane() == view.step.waypoint.tile.getPlane()
+        return world != null && (!world.isInstance() || view.followingQuest) && world.getPlane() == view.sceneTarget.getPlane()
             && client.getLocalPlayer() != null && client.getLocalPlayer().getWorldView() == world;
     }
 
-    private static TileObject findObject(WorldView world, Waypoint waypoint) {
+    private static TileObject findObject(WorldView world, Waypoint waypoint, WorldPoint target) {
         Tile[][] tiles = world.getScene().getTiles()[world.getPlane()];
-        int cx = waypoint.tile.getX() - world.getBaseX(), cy = waypoint.tile.getY() - world.getBaseY();
+        int cx = target.getX() - world.getBaseX(), cy = target.getY() - world.getBaseY();
         // Search outward so the exit end of a pipe or a neighbouring wall cannot take priority.
         for (int radius = 0; radius <= 2; radius++) {
             for (int x = cx - radius; x <= cx + radius; x++) {
@@ -160,7 +161,7 @@ public final class Markers extends Overlay {
         if (view == null || (trail.isEmpty() && npc == null && object == null
             && !view.show.contains(Display.TILE) && label == null) || !active()) return null;
         WorldView world = client.getTopLevelWorldView();
-        LocalPoint local = LocalPoint.fromWorld(world, view.step.waypoint.tile);
+        LocalPoint local = LocalPoint.fromWorld(world, view.sceneTarget);
         if (local == null) return null;
         Graphics2D g = Theme.copy(graphics);
         try {
@@ -216,22 +217,22 @@ public final class Markers extends Overlay {
     }
 
     static double pointerScale(double tiles, double zoom) {
+        if (tiles < 1 || zoom <= 0 || !Double.isFinite(zoom)) return 0;
         // Keep distant arrows 52 pixels from the player at any minimap zoom.
         return Math.min(1.0, 52.0 / (tiles * zoom));
     }
 
     private void drawPointer(Graphics2D graphics) {
-        WorldPoint p = client.getLocalPlayer().getWorldLocation(), t = view.step.waypoint.tile;
+        WorldPoint p = client.getLocalPlayer().getWorldLocation(), t = view.sceneTarget;
         int dx = t.getX() - p.getX(), dy = t.getY() - p.getY();
-        double distance = Math.hypot(dx, dy);
-        if (distance < 1) return;
-        double scale = pointerScale(distance, client.getMinimapZoom());
+        double scale = pointerScale(Math.hypot(dx, dy), client.getMinimapZoom());
+        if (scale == 0) return;
         double units = Perspective.LOCAL_TILE_SIZE * scale;
         LocalPoint origin = client.getLocalPlayer().getLocalLocation();
         LocalPoint dest = origin.plus((int) Math.round(dx * units), (int) Math.round(dy * units));
         Point a = Perspective.localToMinimap(client, origin);
         Point b = Perspective.localToMinimap(client, dest);
-        if (a == null || b == null) return;
+        if (a == null || b == null || a.equals(b)) return;
         Graphics2D g = Theme.copy(graphics);
         try {
             g.translate(b.getX(), b.getY());

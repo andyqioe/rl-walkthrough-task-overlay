@@ -20,10 +20,12 @@ final class WalkPath {
     private static final int BLOCKED = BLOCK_MOVEMENT_FULL | 0x1000000; // Unloaded map squares
     private int[] queue = new int[0], parent = new int[0];
 
+    /** Both endpoints must use the current scene's coordinates, including in instances. */
     List<WorldPoint> find(WorldView world, WorldPoint start, WorldPoint goal) {
-        if (world == null || world.isInstance() || goal == null || start.distanceTo(goal) > 80) return List.of();
+        if (world == null || start == null || goal == null || start.distanceTo(goal) > 80) return List.of();
+        int plane = world.getPlane();
+        if (plane < 0 || plane != start.getPlane()) return List.of();
         CollisionData[] maps = world.getCollisionMaps();
-        int plane = start.getPlane();
         if (maps == null || maps.length <= plane || maps[plane] == null) return List.of();
         return find(maps[plane].getFlags(), world.getBaseX(), world.getBaseY(), start, goal);
     }

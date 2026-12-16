@@ -1,5 +1,7 @@
 package com.prifguide.render;
 
+import com.prifguide.data.Waypoint;
+import com.prifguide.quest.QuestGuidance;
 import com.prifguide.render.ui.CardRow.Meter;
 import com.prifguide.render.ui.Glyph;
 import com.prifguide.render.ui.OverlayStyle;
@@ -15,12 +17,18 @@ import java.util.Locale;
 import java.util.Set;
 import net.runelite.api.Experience;
 import net.runelite.api.Skill;
+import net.runelite.api.WorldView;
+import net.runelite.api.coords.WorldPoint;
 import static com.prifguide.render.ui.Theme.*;
 
 /** A snapshot shared by the scene, HUD and sidebar, including their common progress calculations. */
 public final class View {
     final Facts facts;
     final Step selected, step;
+    final boolean followingQuest;
+    final String title, instruction;
+    final Waypoint waypoint;
+    final WorldPoint sceneTarget;
     final Set<String> done;
     final int laps, target, goldMillions;
     final boolean later, manual;
@@ -34,6 +42,10 @@ public final class View {
     }
 
     public View(Journey j, DisplaySettings settings) {
+        this(j, settings, null, null);
+    }
+
+    public View(Journey j, DisplaySettings settings, QuestGuidance quest, WorldView world) {
         Facts f = j.facts();
         this.facts = f;
         this.selected = j.selected();
@@ -46,6 +58,18 @@ public final class View {
         target = j.target();
         goldMillions = j.goldMillions();
         later = j.later();
+        followingQuest = quest != null && show.contains(Display.QUEST_HELPER);
+        title = followingQuest ? quest.name : step.title;
+        instruction = followingQuest ? quest.instruction : step.instruction;
+        waypoint = followingQuest ? quest.waypoint : step.waypoint;
+        sceneTarget = waypoint == null ? null : SceneTarget.resolve(world, f.point, waypoint.tile, followingQuest);
+        bearing = bearing();
+        warning = warning();
+        if (followingQuest) {
+            meters = List.of();
+            supplies = tripInfo = null;
+            return;
+        }
         List<Meter> progress = new ArrayList<>();
         boolean pyramid = "pyramid".equals(step.id);
         boolean wilderness = !selected.group.optional && selected.group.chapter() == Section.PREP;
@@ -75,15 +99,18 @@ public final class View {
             progress.add(counterMeter(counter));
         }
         meters = List.copyOf(progress);
-        warning = !show.contains(Display.RISK) ? null :
-            ("bag".equals(selected.id) || "mtaUnpack".equals(selected.id)) ? "Public drops  •  Risk of item loss" :
-            f.wild ? "PvP  •  Leave early if needed" :
-            "travel".equals(selected.id) ? "Deep Wilderness  •  Items at risk" : null;
-        bearing = bearing();
         supplies = supplies();
         tripInfo = show.contains(Display.TRIP) && course
             ? "Tickets " + f.tickets + "  ·  Streak " + f.streak + (f.paid ? "  ·  Paid" : "  ·  Unpaid")
             : null;
+    }
+
+    private String warning() {
+        if (!show.contains(Display.RISK)) return null;
+        if (!followingQuest && ("bag".equals(selected.id) || "mtaUnpack".equals(selected.id)))
+            return "Public drops  •  Risk of item loss";
+        if (facts.wild) return "PvP  •  Leave early if needed";
+        return !followingQuest && "travel".equals(selected.id) ? "Deep Wilderness  •  Items at risk" : null;
     }
 
     private Meter skill(Skill skill, int level) {
@@ -113,10 +140,10 @@ public final class View {
     }
 
     private String bearing() {
-        if (step.waypoint == null || !show.contains(Display.BEARING)) return null;
-        int tiles = facts.point.distanceTo2D(step.waypoint.tile);
-        return step.waypoint.label + "  ·  " + (step.waypoint.tile.getPlane() != facts.point.getPlane()
-            ? "plane " + step.waypoint.tile.getPlane() : tiles < 2 ? "here" : number(tiles) + " tiles");
+        if (sceneTarget == null || !show.contains(Display.BEARING)) return null;
+        int tiles = facts.point.distanceTo2D(sceneTarget);
+        return waypoint.label + "  ·  " + (sceneTarget.getPlane() != facts.point.getPlane()
+            ? "plane " + sceneTarget.getPlane() : tiles < 2 ? "here" : number(tiles) + " tiles");
     }
 
     private String supplies() {

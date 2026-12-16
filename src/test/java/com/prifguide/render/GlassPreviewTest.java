@@ -63,7 +63,7 @@ class GlassPreviewTest {
             Theme.prepare(g);
             landscape(g, width);
             g.drawImage(hud, GAP, GAP, null);
-            BufferedImage label = Markers.labelImage(view.step.waypoint.label, view.style);
+            BufferedImage label = Markers.labelImage(view.waypoint.label, view.style);
             g.drawImage(label, (width - label.getWidth()) / 2, HEIGHT - 100 - label.getHeight(), null);
             g.drawImage(sidebar, width, 0, null);
         } finally { g.dispose(); }

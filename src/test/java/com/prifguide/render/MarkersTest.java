@@ -43,6 +43,12 @@ class MarkersTest {
         }
     }
 
+    @Test void skipPointersAtDestinationOrWithoutAUsableZoom() {
+        assertEquals(0, Markers.pointerScale(0, 4));
+        for (double zoom : new double[]{0, -1, Double.NaN, Double.POSITIVE_INFINITY})
+            assertEquals(0, Markers.pointerScale(100, zoom));
+    }
+
     @Test void adjacentPathIsVisibleUnlessTheTargetTileIsDrawn() {
         WorldPoint target = new WorldPoint(3000, 3900, 0);
         List<WorldPoint> path = List.of(target);
