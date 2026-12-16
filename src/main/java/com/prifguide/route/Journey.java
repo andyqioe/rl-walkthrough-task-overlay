@@ -22,6 +22,8 @@ public final class Journey {
     private final Set<String> manual = new LinkedHashSet<>();
     private final List<String> pendingQuests = new ArrayList<>();
     private final Deque<Quest> loginQuests = new ArrayDeque<>();
+    // Only a quest seen unfinished on this selection can advance the walkthrough.
+    private Step openQuestStep;
     private int nextQuest;
     private final Course course = new Course();
     private Facts latest;
@@ -67,6 +69,7 @@ public final class Journey {
 
     public void select(Step step) {
         selected = step;
+        openQuestStep = null;
         watchQuest(step);
     }
 
@@ -77,6 +80,7 @@ public final class Journey {
 
     /** A fresh scan belongs to this login only. Never save the scan as player selections. */
     public void beginQuestSync() {
+        openQuestStep = null;
         loginQuests.clear();
         Route.QUEST_TASKS.forEach((quest, ids) -> {
             if (ids.stream().anyMatch(id -> !done.contains(id) && !manual.contains(id))) loginQuests.add(quest);
@@ -88,6 +92,20 @@ public final class Journey {
         checkPending(finished);
         for (int i = 0; i < LOGIN_BATCH && !loginQuests.isEmpty(); i++)
             checkQuest(loginQuests.getFirst(), finished);
+        if (openQuestStep == selected && done.contains(selected.id)) advanceAfterQuest();
+    }
+
+    private void advanceAfterQuest() {
+        List<Step> route = Route.stepsFor(selected);
+        for (int i = route.indexOf(selected) + 1; i < route.size(); i++) {
+            Step next = route.get(i);
+            if (done.contains(next.id)) continue;
+            // Let the login scan resolve this row before deciding whether to skip it.
+            if (next.checkOnQuestFinish && !isManual(next) && loginQuests.contains(next.quest)) return;
+            select(next);
+            return;
+        }
+        openQuestStep = null;
     }
 
     private void checkPending(Predicate<Quest> finished) {
@@ -100,17 +118,24 @@ public final class Journey {
         if (other != current) checkQuest(other, finished);
     }
 
-    private void checkQuest(Quest quest, Predicate<Quest> finished) {
-        if (finished.test(quest)) completeQuest(quest);
-        else loginQuests.remove(quest);
+    /** Use the same journal check on a title click, helper start and game tick. */
+    public boolean checkQuest(Quest quest, Predicate<Quest> finished) {
+        if (finished.test(quest)) {
+            completeQuest(quest);
+            return true;
+        }
+        loginQuests.remove(quest);
+        if (selected.quest == quest && openQuestStep != selected && pendingQuests.contains(selected.id))
+            openQuestStep = selected;
+        return false;
     }
 
     public void completeQuest(Quest quest) {
-        // A live read also satisfies an outstanding login check for the same quest.
-        boolean syncing = loginQuests.remove(quest);
+        // Resolve all verified rows before looking for the next task, just as on login.
+        boolean allRows = loginQuests.remove(quest) || (openQuestStep == selected && selected.quest == quest);
         for (String id : Route.QUEST_TASKS.getOrDefault(quest, List.of())) {
             boolean pending = pendingQuests.remove(id);
-            if (syncing || pending) reached(id);
+            if (allRows || pending) reached(id);
         }
     }
 
@@ -134,6 +159,7 @@ public final class Journey {
     }
 
     public void setFinished(Step step, boolean finished) {
+        if (step == selected) openQuestStep = null;
         if (tracked(step)) manual.add(step.id);
         pendingQuests.remove(step.id);
         if (finished) done.add(step.id);
