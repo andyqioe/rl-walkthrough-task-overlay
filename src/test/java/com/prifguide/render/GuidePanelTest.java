@@ -65,52 +65,105 @@ class GuidePanelTest {
         });
     }
 
-    @Test void switchingToWalkthroughPausesOnlyTheCurrentHelperAndKeepsTheDisplayPreference() throws Exception {
+    @Test void helperToggleTracksTheManagerWithoutChangingProgressOrPreferences() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = TestPlayer.arenaJourney();
+            Step task = Route.lookup("mtaMerlin");
+            j.select(task);
             String before = j.encode();
-            AtomicReference<DisplaySettings> settings = new AtomicReference<>(DisplaySettings.DEFAULT);
-            AtomicReference<String> paused = new AtomicReference<>();
-            GuidePanel panel = new GuidePanel(settings.get(), (key, action, selecting) -> fail("Unexpected edit"),
-                settings::set, (key, name) -> {
-                    assertEquals("player", key);
-                    paused.set(name);
-                });
-            QuestGuidance quest = new QuestGuidance("Cook's Assistant", "Talk to the Cook.", null);
+            DisplaySettings settings = DisplaySettings.read("QUEST_HELPER", null, null);
+            AtomicReference<Step> start = new AtomicReference<>();
+            AtomicReference<String> stop = new AtomicReference<>();
+            GuidePanel panel = new GuidePanel(settings, (key, action, selecting) -> fail("Unexpected checklist edit"),
+                ignored -> fail("Unexpected preference change"), (key, selected, name) -> {
+                assertEquals("player", key);
+                if (name == null) start.set(selected);
+                else stop.set(name);
+            });
             panel.onActivate();
-            panel.showView("player", new View(j, settings.get()));
+            panel.showView("player", new View(j, settings, null, null, View.HelperStatus.UNAVAILABLE));
+            assertFalse(find(panel, "Start Quest Helper").isEnabled());
+            click(panel, "Start Quest Helper");
+            assertNull(start.get());
+
+            panel.showView("player", new View(j, settings));
             assertNotNull(find(panel, "Check and continue"));
-            panel.showView("player", new View(j, settings.get(), quest, null));
+            assertFalse(find(panel, "Start Quest Helper").isSelected());
+            click(panel, "Start Quest Helper");
+            assertSame(task, start.get());
+            assertNull(find(panel, "Stop Quest Helper"), "Wait for the actual helper to start");
+
+            QuestGuidance quest = new QuestGuidance("Merlin's Crystal", "Talk to King Arthur.", null);
+            panel.showView("player", new View(j, settings, quest, null));
             assertTrue(panel.showsInstruction());
             assertNull(find(panel, "Check and continue"));
             assertNull(find(panel, "Show details"));
-            click(panel, "Use walkthrough");
-            assertEquals(quest.name, paused.get());
-            assertSame(DisplaySettings.DEFAULT, settings.get());
-            panel.showView("player", new View(j, settings.get(), quest, null, true));
-            assertNotNull(find(panel, "Check and continue"));
-            click(panel, "Resume Quest Helper");
-            assertNull(paused.get());
-            panel.showView("player", new View(j, settings.get(), quest, null));
-            assertNotNull(find(panel, "Use walkthrough"));
-            assertSame(DisplaySettings.DEFAULT, settings.get());
-            click(panel, "Display");
-            click(panel, "Follow Quest Helper");
-            String hidden = Display.hidden(settings.get().visible);
-            assertFalse(DisplaySettings.read(hidden, null, null).visible.contains(Display.QUEST_HELPER));
-            panel.showView("player", new View(j, settings.get(), quest, null));
-            click(panel, "Route");
-            assertNotNull(find(panel, "Check and continue"));
-            assertNull(find(panel, "Resume Quest Helper"));
-            click(panel, "Display");
-            click(panel, "Follow Quest Helper");
-            panel.showView("player", new View(j, settings.get(), quest, null));
-            click(panel, "Route");
-            assertNotNull(find(panel, "Use walkthrough"));
-            panel.showView("player", new View(j, settings.get()));
             assertNull(find(panel, "Use walkthrough"));
+            assertNull(find(panel, "Resume Quest Helper"));
+            assertNull(find(panel, "Start Quest Helper"));
+            assertTrue(find(panel, "Stop Quest Helper").isSelected());
+
+            QuestGuidance external = new QuestGuidance("Cook's Assistant", "Talk to the Cook.", null);
+            panel.showView("player", new View(j, settings, external, null));
+            click(panel, "Stop Quest Helper");
+            assertEquals(external.name, stop.get());
+            assertNotNull(find(panel, "Stop Quest Helper"), "Wait for the actual helper to stop");
+            panel.showView("player", new View(j, settings));
+            assertNull(find(panel, "Stop Quest Helper"));
+            assertNotNull(find(panel, "Start Quest Helper"));
             assertNotNull(find(panel, "Check and continue"));
             assertEquals(before, j.encode());
+            click(panel, "Display");
+            assertNull(find(panel, "Follow Quest Helper"));
+            panel.onDeactivate();
+        });
+    }
+
+    @Test void completedAndUnlinkedStepsStillFollowAndStopAnExternalHelper() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = TestPlayer.arenaJourney();
+            DisplaySettings settings = DisplaySettings.DEFAULT;
+            QuestGuidance quest = new QuestGuidance("Cook's Assistant", "Talk to the Cook.", null);
+            AtomicReference<String> stop = new AtomicReference<>();
+            GuidePanel panel = new GuidePanel(settings, (key, action, selecting) -> fail(),
+                ignored -> fail(), (key, selected, name) -> stop.set(name));
+            panel.onActivate();
+            Step merlin = Route.lookup("mtaMerlin");
+            j.select(merlin);
+            j.completeQuest(merlin.quest);
+            for (Step task : List.of(merlin, Route.lookup("laps"))) {
+                j.select(task);
+                panel.showView("player", new View(j, settings, quest, null));
+                click(panel, "Stop Quest Helper");
+                assertEquals(quest.name, stop.getAndSet(null));
+                View.HelperStatus status = task == merlin ? View.HelperStatus.FINISHED : View.HelperStatus.READY;
+                panel.showView("player", new View(j, settings, null, null, status));
+                assertNull(find(panel, "Stop Quest Helper"));
+                assertNull(find(panel, "Start Quest Helper"));
+                assertTrue(j.done().contains(merlin.id));
+                assertSame(task, j.selected());
+            }
+            panel.onDeactivate();
+        });
+    }
+
+    @Test void questToggleUsesTheJournalIndependentlyOfManualCheckmarks() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = TestPlayer.arenaJourney();
+            DisplaySettings settings = DisplaySettings.DEFAULT;
+            GuidePanel panel = new GuidePanel(settings, (key, action, selecting) -> fail(), ignored -> fail());
+            panel.onActivate();
+            for (Step task : List.of(Route.lookup("mtaMerlin"), Route.lookup("mtaPrayer"))) {
+                j.select(task);
+                j.setFinished(task, true);
+                panel.showView("player", new View(j, settings, null, null, View.HelperStatus.READY));
+                assertTrue(find(panel, "Start Quest Helper").isEnabled());
+                assertTrue(checkbox(panel, task).isSelected());
+                j.setFinished(task, false);
+                panel.showView("player", new View(j, settings, null, null, View.HelperStatus.FINISHED));
+                assertNull(find(panel, "Start Quest Helper"));
+                assertFalse(checkbox(panel, task).isSelected());
+            }
             panel.onDeactivate();
         });
     }

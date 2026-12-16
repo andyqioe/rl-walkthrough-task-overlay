@@ -23,9 +23,12 @@ import static com.prifguide.render.ui.Theme.*;
 
 /** A snapshot shared by the scene, HUD and sidebar, including their common progress calculations. */
 public final class View {
+    public enum HelperStatus { UNAVAILABLE, READY, FINISHED }
+
     final Facts facts;
     final Step selected, step;
-    final boolean followingQuest, questPaused;
+    final boolean followingQuest;
+    final HelperStatus helperStatus;
     final String title, instruction;
     final Waypoint waypoint;
     final WorldPoint sceneTarget;
@@ -46,10 +49,10 @@ public final class View {
     }
 
     public View(Journey j, DisplaySettings settings, QuestGuidance quest, WorldView world) {
-        this(j, settings, quest, world, false);
+        this(j, settings, quest, world, HelperStatus.READY);
     }
 
-    public View(Journey j, DisplaySettings settings, QuestGuidance quest, WorldView world, boolean pause) {
+    public View(Journey j, DisplaySettings settings, QuestGuidance quest, WorldView world, HelperStatus helperStatus) {
         Facts f = j.facts();
         this.facts = f;
         this.selected = j.selected();
@@ -62,9 +65,8 @@ public final class View {
         target = j.target();
         goldMillions = j.goldMillions();
         later = j.later();
-        boolean hasQuest = quest != null && show.contains(Display.QUEST_HELPER);
-        questPaused = hasQuest && pause;
-        followingQuest = hasQuest && !pause;
+        this.helperStatus = helperStatus;
+        followingQuest = quest != null;
         title = followingQuest ? quest.name : step.title;
         instruction = followingQuest ? quest.instruction : step.instruction;
         waypoint = followingQuest ? quest.waypoint : step.waypoint;

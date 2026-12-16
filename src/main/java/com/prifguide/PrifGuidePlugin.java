@@ -135,12 +135,13 @@ public final class PrifGuidePlugin extends Plugin {
         private DisplaySettings display;
         private CharacterProgress progress;
         private Plugin questHelper;
-        private String pausedQuest;
+        private Quest checkedQuest;
+        private boolean checkedFinished;
         private boolean warned;
 
         Session() {
             display = readDisplay();
-            panel = new GuidePanel(display, this::edit, this::saveDisplay, this::pauseQuest);
+            panel = new GuidePanel(display, this::edit, this::saveDisplay, this::toggleQuest);
             nav = NavigationButton.builder().tooltip("Prif Guide").icon(Art.icon()).priority(6).panel(panel).build();
         }
 
@@ -166,10 +167,19 @@ public final class PrifGuidePlugin extends Plugin {
                 && key.equals(config.getRSProfileKey());
         }
 
-        private void pauseQuest(String key, String name) {
+        private void toggleQuest(String key, Step selected, String activeQuest) {
             clientThread.invokeLater(() -> {
-                if (!current(key)) return;
-                pausedQuest = name;
+                if (!current(key) || questHelper == null || client.getGameState() != GameState.LOGGED_IN) return;
+                if (activeQuest != null) {
+                    try {
+                        QuestHelperBridge.stop(questHelper, activeQuest);
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+                        LOG.warn("Cannot stop the helper for {}", activeQuest, ex);
+                    }
+                } else if (progress.journey.selected() == selected && selected.quest != null) {
+                    startQuest(selected.quest, false);
+                    progress.save();
+                }
                 render();
             });
         }
@@ -183,8 +193,7 @@ public final class PrifGuidePlugin extends Plugin {
                 Step selected = journey.selected();
                 if ((selecting || previous != selected) && selected.quest != null
                     && client.getGameState() == GameState.LOGGED_IN) {
-                    if (finished(selected.quest)) journey.completeQuest(selected.quest);
-                    else startQuest(selected.quest);
+                    startQuest(selected.quest, true);
                 }
                 progress.save();
                 // A newly selected step needs a fresh snapshot of its own inventory or arena counters.
@@ -201,7 +210,7 @@ public final class PrifGuidePlugin extends Plugin {
             if (local == null || key == null || inv == null) return;
             if (progress == null || !key.equals(progress.profile)) {
                 progress = new CharacterProgress(config, key);
-                pausedQuest = null;
+                checkedQuest = null;
             }
             Facts facts = RuneLiteReader.read(client, local.getWorldLocation(), inv);
             RuneLiteReader.readCounters(client, inv, progress.journey.selected(), facts);
@@ -212,26 +221,30 @@ public final class PrifGuidePlugin extends Plugin {
         }
 
         private boolean finished(Quest quest) {
-            return quest.getState(client) == QuestState.FINISHED;
+            boolean complete = quest.getState(client) == QuestState.FINISHED;
+            if (quest == progress.journey.selected().quest) {
+                checkedQuest = quest;
+                checkedFinished = complete;
+            }
+            return complete;
         }
 
-        private boolean followsHelper() {
-            return questHelper != null && display.visible.contains(Display.QUEST_HELPER);
-        }
-
-        private void startQuest(Quest quest) {
-            if (!followsHelper()) return;
-            pausedQuest = null;
+        private void startQuest(Quest quest, boolean allowSwitch) {
+            if (finished(quest)) {
+                progress.journey.completeQuest(quest);
+                return;
+            }
+            if (questHelper == null) return;
             try {
-                if (!QuestHelperBridge.start(questHelper, quest))
-                    LOG.debug("No Quest Helper entry for {}", quest.getName());
+                if (!QuestHelperBridge.start(questHelper, quest, allowSwitch))
+                    LOG.debug("Quest Helper did not start {}", quest.getName());
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
                 LOG.warn("Cannot start the helper for {}", quest.getName(), ex);
             }
         }
 
         private QuestGuidance readQuest() {
-            if (!followsHelper()) return null;
+            if (questHelper == null) return null;
             try {
                 return QuestHelperBridge.read(questHelper);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
@@ -241,11 +254,22 @@ public final class PrifGuidePlugin extends Plugin {
             }
         }
 
+        // A checkbox can be overridden or refer to a side objective. Reuse the journal
+        // read from tracking, and refresh once when returning to an untracked quest.
+        private View.HelperStatus helperStatus(QuestGuidance activeQuest) {
+            Quest selected = progress.journey.selected().quest;
+            if (questHelper == null || activeQuest != null || selected == null) {
+                checkedQuest = null;
+                return questHelper == null ? View.HelperStatus.UNAVAILABLE : View.HelperStatus.READY;
+            }
+            if (checkedQuest != selected) finished(selected);
+            return checkedFinished ? View.HelperStatus.FINISHED : View.HelperStatus.READY;
+        }
+
         private void render() {
             if (progress == null || client.getGameState() != GameState.LOGGED_IN) return;
             QuestGuidance quest = readQuest();
-            if (quest == null || !quest.name.equals(pausedQuest)) pausedQuest = null;
-            View view = new View(progress.journey, display, quest, client.getTopLevelWorldView(), pausedQuest != null);
+            View view = new View(progress.journey, display, quest, client.getTopLevelWorldView(), helperStatus(quest));
             markers.update(view);
             hud.update(view, panel.showsInstruction());
             publish(progress.profile, view);

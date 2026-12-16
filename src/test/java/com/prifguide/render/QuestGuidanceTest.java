@@ -42,7 +42,7 @@ class QuestGuidanceTest {
             View hidden = new View(journey, settings.toggle(Display.INSTRUCTION), quest, null);
             assertFalse(hud.rows(hidden, style, false).contains(text));
             assertTrue(sidebar.rows(hidden, style, false).contains(text));
-            View off = new View(journey, settings.toggle(Display.QUEST_HELPER), quest, null);
+            View off = new View(journey, settings, null, null);
             assertFalse(off.followingQuest);
             assertEquals(journey.guidance().title, off.title);
             assertEquals(new View(journey, settings).meters, off.meters);
@@ -50,24 +50,24 @@ class QuestGuidanceTest {
         assertEquals(before, journey.encode());
     }
 
-    @Test void pausingRestoresTheRouteAndResumingUsesTheLatestQuestTarget() {
-        DisplaySettings display = DisplaySettings.DEFAULT;
-        View paused = new View(journey, display, quest, null, true);
-        assertTrue(paused.questPaused);
-        assertFalse(paused.followingQuest);
-        assertSame(paused.step.waypoint, paused.waypoint);
-        assertEquals(paused.step.instruction, paused.instruction);
-
-        QuestGuidance next = new QuestGuidance(quest.name, "Collect the egg.", Waypoint.at("Egg", 3229, 3299, 0));
-        View resumed = new View(journey, display, next, null, false);
-        assertTrue(resumed.followingQuest);
-        assertEquals(next.instruction, resumed.instruction);
-        assertEquals(next.waypoint.tile, resumed.sceneTarget);
+    @Test void oldFollowPreferenceCannotSuppressActiveGuidanceOrChangeOtherSettings() {
+        DisplaySettings display = DisplaySettings.read("QUEST_HELPER,XP", "true", "17");
+        View live = new View(journey, display, quest, null);
+        assertTrue(live.followingQuest);
+        assertEquals(quest.instruction, live.instruction);
+        assertEquals(quest.waypoint.tile, live.sceneTarget);
+        assertFalse(live.show.contains(Display.XP));
+        assertEquals("XP", Display.hidden(live.show));
+        assertEquals(new OverlayStyle(true, 17), live.style);
+        View ended = new View(journey, display);
+        assertFalse(ended.followingQuest);
+        assertSame(ended.step.waypoint, ended.waypoint);
+        assertEquals(ended.step.instruction, ended.instruction);
     }
 
     @Test void pinsMoveWithTheQuestClearForDialogueAndReturnToTheWalkthrough() {
         // Only the world map is enabled. A disabled path or highlight must never touch the client.
-        DisplaySettings display = new DisplaySettings(EnumSet.of(Display.QUEST_HELPER, Display.BEARING, Display.MAP),
+        DisplaySettings display = new DisplaySettings(EnumSet.of(Display.BEARING, Display.MAP),
             OverlayStyle.DEFAULT);
         Pins pins = new Pins();
         Markers markers = new Markers(new PrifGuidePlugin(), null, pins);

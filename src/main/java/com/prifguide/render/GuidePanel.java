@@ -10,7 +10,6 @@ import com.prifguide.route.Step;
 import java.awt.*;
 import java.util.Locale;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.*;
 import net.runelite.client.ui.PluginPanel;
@@ -25,11 +24,16 @@ public final class GuidePanel extends PluginPanel {
         void apply(String profile, Consumer<Journey> action, boolean selecting);
     }
 
+    @FunctionalInterface
+    public interface HelperControl {
+        void toggle(String profile, Step selected, String activeQuest);
+    }
+
     private static final int WIDTH = GuideCard.SIDEBAR_WIDTH;
     private static final String[] TABS = {"Route", "Extras", "Display"};
     private final Editor edit;
     private final Consumer<DisplaySettings> saveDisplay;
-    private final BiConsumer<String, String> pauseQuest;
+    private final HelperControl helper;
     private DisplaySettings display;
     private Controls widgets;
     private GlassTheme theme;
@@ -44,14 +48,14 @@ public final class GuidePanel extends PluginPanel {
     private int stored = -1, coins = -1;
 
     GuidePanel(DisplaySettings initial, Editor edit, Consumer<DisplaySettings> saveDisplay) {
-        this(initial, edit, saveDisplay, (key, name) -> {});
+        this(initial, edit, saveDisplay, (key, step, name) -> {});
     }
 
     public GuidePanel(DisplaySettings initial, Editor edit, Consumer<DisplaySettings> saveDisplay,
-                      BiConsumer<String, String> pauseQuest) {
+                      HelperControl helper) {
         this.edit = edit;
         this.saveDisplay = saveDisplay;
-        this.pauseQuest = pauseQuest;
+        this.helper = helper;
         display = initial;
         setBorder(BorderFactory.createEmptyBorder(4, 6, 8, 6));
         applyTheme(initial.style.theme);
@@ -112,8 +116,9 @@ public final class GuidePanel extends PluginPanel {
         if (!active || tab == 2 || previous == next) return;
         boolean changedStep = previous != null && next != null
             && (next.selected != previous.selected || next.followingQuest != previous.followingQuest
-                || next.questPaused != previous.questPaused);
-        if (previous == null || next == null || changedStep || next.manual != previous.manual
+                || next.followingQuest && !next.title.equals(previous.title));
+        if (previous == null || next == null || changedStep || next.helperStatus != previous.helperStatus
+            || next.manual != previous.manual
             || !next.done.equals(previous.done) || next.target != previous.target
             || next.goldMillions != previous.goldMillions || next.later != previous.later
             || "kit".equals(next.selected.id) && !next.facts.kit.equals(previous.facts.kit)) {
@@ -183,14 +188,9 @@ public final class GuidePanel extends PluginPanel {
         } else {
             Step selected = view.selected;
             updateCard();
-            if (view.followingQuest) {
-                add(card);
-                JButton pause = widgets.button("Use walkthrough", false, () -> pauseQuest.accept(displayedProfile, view.title));
-                pause.setToolTipText("Pause following this quest and return to " + selected.title);
-                add(pause);
-            } else if (view.questPaused) {
-                add(widgets.button("Resume Quest Helper", true, () -> pauseQuest.accept(displayedProfile, null)));
-            }
+            if (view.followingQuest) add(card);
+            if (view.followingQuest || selected.quest != null && view.helperStatus != View.HelperStatus.FINISHED)
+                add(questToggle(selected));
             if (tab == 0) {
                 String chapter = view.followingQuest ? selected.group.chapterTitle() : "Chapters";
                 JButton chapters = widgets.button(chapter + "    ▾", false, () -> {
@@ -217,6 +217,18 @@ public final class GuidePanel extends PluginPanel {
         updateInstructionVisibility();
         revalidate();
         repaint();
+    }
+
+    private JButton questToggle(Step selected) {
+        boolean running = view.followingQuest;
+        String activeQuest = running ? view.title : null;
+        JButton toggle = widgets.toggle(WIDTH, running ? "Stop Quest Helper" : "Start Quest Helper", running,
+            () -> helper.toggle(displayedProfile, selected, activeQuest));
+        toggle.setEnabled(view.helperStatus != View.HelperStatus.UNAVAILABLE);
+        toggle.setToolTipText(!toggle.isEnabled() ? "Enable Quest Helper in RuneLite's Plugin Hub"
+            : running ? "Stop " + activeQuest + " and return to the walkthrough"
+            : "Start guidance for " + selected.quest.getName());
+        return toggle;
     }
 
     private void walkthroughControls(Step selected) {
@@ -356,8 +368,9 @@ public final class GuidePanel extends PluginPanel {
 
     private String taskHint(Step step) {
         if (step.quest == null) return step.title;
-        String helper = display.visible.contains(Display.QUEST_HELPER) ? "Start Quest Helper" : "Quest";
-        return helper + " — " + step.quest.getName()
+        boolean available = view.helperStatus != View.HelperStatus.UNAVAILABLE
+            && (step.quest != view.selected.quest || view.helperStatus != View.HelperStatus.FINISHED);
+        return (available ? "Start Quest Helper" : "Quest") + " — " + step.quest.getName()
             + (step.checkOnQuestFinish ? "  ·  Supports automatic checks" : "  ·  Check manually");
     }
 
@@ -376,10 +389,7 @@ public final class GuidePanel extends PluginPanel {
             if (d == Display.HUD) add(caption(WIDTH, "ON SCREEN", theme.accent));
             if (d == Display.BEARING) add(caption(WIDTH, "NAVIGATION", theme.accent));
             if (d == Display.CHECKED) add(caption(WIDTH, "CHECKLIST", theme.accent));
-            JButton toggle = widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d)));
-            if (d == Display.QUEST_HELPER)
-                toggle.setToolTipText("Start the selected quest helper and follow its instructions and destination.");
-            add(toggle);
+            add(widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d))));
             if (d == Display.HUD) {
                 OverlayStyle style = display.style;
                 JButton plain = widgets.toggle(WIDTH, "Text only", style.textOnly, () ->
