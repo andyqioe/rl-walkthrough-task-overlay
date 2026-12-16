@@ -34,12 +34,18 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
     }
 
     public static final class Manager extends QuestManager {
-        int starts;
+        int starts, stops;
         QuestHelper active;
         @Override public void startUpQuest(QuestHelper helper, boolean openSidebar) {
             assertFalse(openSidebar);
             active = helper;
             starts++;
+        }
+
+        @Override public void shutDownQuest(boolean refreshList) {
+            assertFalse(refreshList);
+            active = null;
+            stops++;
         }
     }
 
@@ -116,5 +122,18 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         QuestHelper previous = manager.active;
         assertFalse(QuestHelperBridge.start(this, Quest.SHIELD_OF_ARRAV));
         assertSame(previous, manager.active);
+        // The Hub normally binds the catalogue entry when it injects each helper.
+        QuestHelperQuest.COOKS_ASSISTANT.getQuestHelper().setQuest(QuestHelperQuest.COOKS_ASSISTANT);
+        assertTrue(QuestHelperBridge.start(this, Quest.COOKS_ASSISTANT));
+        assertEquals("Cook's Assistant", getSelectedQuest().getDisplayedQuestName());
+        assertFalse(QuestHelperBridge.start(this, Quest.DORICS_QUEST, false));
+        assertSame(QuestHelperQuest.COOKS_ASSISTANT.getQuestHelper(), getSelectedQuest());
+        assertFalse(QuestHelperBridge.stop(this, "Doric's Quest"));
+        assertTrue(QuestHelperBridge.stop(this, "Cook's Assistant"));
+        assertNull(getSelectedQuest());
+        assertFalse(QuestHelperBridge.stop(this, "Cook's Assistant"));
+        assertEquals(1, manager.stops);
+        assertTrue(QuestHelperBridge.start(this, Quest.COOKS_ASSISTANT, false));
+        assertSame(QuestHelperQuest.COOKS_ASSISTANT.getQuestHelper(), getSelectedQuest());
     }
 }

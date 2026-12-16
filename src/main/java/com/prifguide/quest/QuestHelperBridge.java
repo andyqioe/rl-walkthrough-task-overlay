@@ -43,17 +43,38 @@ public final class QuestHelperBridge {
 
     /** Called only on a player selection. Use the helper instance initialized by its own plugin. */
     public static boolean start(Object plugin, Quest quest) throws ReflectiveOperationException {
+        return start(plugin, quest, true);
+    }
+
+    public static boolean start(Object plugin, Quest quest, boolean allowSwitch) throws ReflectiveOperationException {
         Object manager = call(plugin, "getQuestManager");
         if (manager == null) return false;
+        Object active = call(plugin, "getSelectedQuest");
+        if (active != null && !allowSwitch) return false;
         Class<?> catalogue = plugin.getClass().getClassLoader().loadClass("com.questhelper.questinfo.QuestHelperQuest");
         Method lookup = catalogue.getMethod("getByName", String.class);
         Object helper = lookup.invoke(null, helperName(quest));
         if (helper == null) return false;
-        if (helper == call(plugin, "getSelectedQuest")) return true;
+        if (helper == active) return true;
         // The manager switches helpers itself. Keep the walkthrough sidebar open.
         manager.getClass().getMethod("startUpQuest", lookup.getReturnType(), boolean.class)
             .invoke(manager, helper, false);
-        return true;
+        return helper == call(plugin, "getSelectedQuest");
+    }
+
+    /** Match the sidebar's Close action. A delayed click must not stop a different helper. */
+    public static boolean stop(Object plugin, String expectedName) throws ReflectiveOperationException {
+        Object quest = call(plugin, "getSelectedQuest");
+        if (quest == null || !questName(quest).equals(expectedName)) return false;
+        Object manager = call(plugin, "getQuestManager");
+        if (manager == null) return false;
+        manager.getClass().getMethod("shutDownQuest", boolean.class).invoke(manager, false);
+        return call(plugin, "getSelectedQuest") == null;
+    }
+
+    private static String questName(Object quest) throws ReflectiveOperationException {
+        String name = clean(call(quest, "getDisplayedQuestName"));
+        return name.isEmpty() ? "Active quest" : name;
     }
 
     // All ten RFD helpers share the parent ID. The game reports each branch separately.
@@ -69,12 +90,10 @@ public final class QuestHelperBridge {
         Object quest = call(plugin, "getSelectedQuest");
         if (quest == null) return null;
         Object root = call(quest, "getCurrentStep");
-        if (root == null) return null;
         Object step = call(root, "getActiveStep");
-        if (step == null) return null;
-
-        String name = clean(call(quest, "getDisplayedQuestName"));
-        if (name.isEmpty()) name = "Active quest";
+        // A conditional helper may have no active leaf between steps. Keep Stop available
+        // and clear the previous target until Quest Helper supplies the next one.
+        String name = questName(quest);
         String instruction = instruction(step);
         // A conditional step can add context above the active instruction.
         if (root != step) {

@@ -11,8 +11,15 @@ class QuestHelperBridgeTest {
     public static class Plugin {
         Quest selected = new Quest();
         boolean cutscene;
+        int stops;
+        public Plugin getQuestManager() { return this; }
         public Quest getSelectedQuest() { return selected; }
         public boolean isInCutscene() { return cutscene; }
+        public void shutDownQuest(boolean refreshList) {
+            assertFalse(refreshList);
+            stops++;
+            selected = null;
+        }
     }
 
     public static class Quest {
@@ -90,14 +97,29 @@ class QuestHelperBridgeTest {
         assertNull(guidance.waypoint);
     }
 
-    @Test void missingQuestOrCurrentStepReleasesControl() throws Exception {
+    @Test void onlyDeselectionReleasesControlWhenStepsChange() throws Exception {
         assertNull(QuestHelperBridge.read(null));
         assertNull(QuestHelperBridge.read(new Object()));
         plugin.selected.current.active = null;
-        assertNull(QuestHelperBridge.read(plugin));
+        QuestGuidance waiting = QuestHelperBridge.read(plugin);
+        assertEquals("Read the diary.", waiting.instruction);
+        assertNull(waiting.waypoint);
         plugin.selected.current = null;
-        assertNull(QuestHelperBridge.read(plugin));
+        assertEquals("Cook's Assistant", QuestHelperBridge.read(plugin).name);
+        assertNull(QuestHelperBridge.read(plugin).waypoint);
         plugin.selected = null;
         assertNull(QuestHelperBridge.read(plugin));
+    }
+
+    @Test void stopOnlyClosesTheDisplayedHelperOnce() throws Exception {
+        String title = QuestHelperBridge.read(plugin).name;
+        assertFalse(QuestHelperBridge.stop(null, title));
+        assertFalse(QuestHelperBridge.stop(plugin, "Ernest the Chicken"));
+        assertEquals(0, plugin.stops);
+        assertEquals(title, QuestHelperBridge.read(plugin).name);
+        assertTrue(QuestHelperBridge.stop(plugin, title));
+        assertNull(QuestHelperBridge.read(plugin));
+        assertFalse(QuestHelperBridge.stop(plugin, title));
+        assertEquals(1, plugin.stops);
     }
 }
