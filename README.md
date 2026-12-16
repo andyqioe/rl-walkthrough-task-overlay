@@ -2,7 +2,21 @@
 
 A local RuneLite plugin for the [Ultimate Ironman walkthrough to Prifddinas](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Wilderness_Agility). Follow 14 chapters from Wilderness Agility through the PvM epilogue, including the optional Sailing route. The sidebar has 751 chapter tasks and 47 Wilderness extras. Some guide checkboxes are split into smaller stops, purchases and goals.
 
-![Chapter picker, current task and sample HUD meters for Magic, Prayer, points and runes](docs/chapters.png)
+![Tide, Pearl and Prism drawn by the plugin with sample data](docs/glass.png)
+
+## Choose a glass theme
+
+Open **Prif Guide → Display → Glass theme** and select a theme. The HUD, sidebar, scene label and path colors update together. RuneLite saves the choice in the active configuration profile. Switching themes preserves your checklist, text-only mode, font size and visibility choices.
+
+| Theme | During play |
+|---|---|
+| **Tide** (default) | Smoked teal glass with instructions and all enabled balances together. **Show details** opens the step in the sidebar when the full HUD is visible. |
+| **Pearl** | Frosted white capsules for the title, unfinished goals and destination. The sidebar keeps the exact balances, including completed goals. |
+| **Prism** | Iridescent purple glass with a chapter ring and colored progress rings. A dash in an arena ring means the value is unavailable. |
+
+Pearl and Prism move the instruction into the sidebar while the step card is in view. Closing the sidebar or scrolling past the card brings enabled HUD instructions back. The game overlay uses translucent Java2D gradients and edge highlights without sampling game frames. The screenshots use an illustrated backdrop.
+
+[Compare Display controls](docs/glass-display.png) · [View the chapter picker and skill meters](docs/chapters.png)
 
 ## Start playing
 
@@ -11,14 +25,14 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 1. Open the **mountain icon** in the right sidebar. Log in to load your character's checklist. If needed, search RuneLite's plugin list for **Prif Guide**.
 2. Open **Route → Chapters** and pick a chapter. For the Mage Training Arena and 43 Prayer, select **MTA & Protect Melee**. Each chapter shows its checked count and opens at the first unfinished task. A completed chapter opens at its first task. **Extras** contains the Wilderness alternatives and optional grinds.
 3. Select a task name for directions. Click its checkbox to finish it, then click again to reopen it. Use the arrows to move between steps and chapters without changing checkmarks. **Check and continue** finishes the current task and advances. **Mark unfinished** reopens it.
-4. Open **Display** to control the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links. Enable **Text only** to remove the backgrounds and bars from the overlay and destination label. Numeric progress stays visible. **Font size** sets the overlay body text from 11 to 20 px and scales the headings, meters and scene label with it. The sidebar keeps its own size. **Restore all visuals** restores the 13 px default, backgrounds and visibility choices.
+4. Open **Display** to control the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links. Enable **Text only** to remove the backgrounds and bars from the overlay and destination label. Numeric progress stays visible. **Font size** sets the overlay body text from 11 to 20 px and scales the headings, meters and scene label with it. The sidebar keeps its own size. **Restore all visuals** returns to Tide at 13 px with backgrounds and all visibility options enabled.
 5. In **Wilderness Agility**, select **Run the course** to change the lap target or correct a missed ticket. **Leave the course now** points to the exit even before the target. At the end, choose **Start another trip** or use **Died? Rebuild supplies** after a death.
 
 ![RuneLite sidebar and game overlays rendered with sample data](docs/preview.png)
 
 ## Reading the guide
 
-- **Mint dots** show a walking path on the loaded collision map. The mint tile and label mark the destination. Gold outlines identify matching objects and NPCs. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
+- **Colored dots** show a walking path on the loaded collision map. The matching tile and label mark the destination. Gold outlines identify matching objects and NPCs. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
 - **XP** uses the current base skill XP and RuneLite's level table. In Wilderness Agility, the first milestone needs 52 Agility and 160,000 carried GP. The main goal needs 70 Agility and 10 million GP across inventory and the LMS coffer. Under **Store spare coins** or **Check both goals**, select 15m or 20m to track a stretch target.
 - **Arena points** use the visible training room or lobby balances. A dash means the value is unavailable. After Bones to Peaches unlocks, its cost comes off the remaining targets. The route defers the rune pouch and mud rune to Smithing and the optional Master wand to Slayer.
 - **Item and combat goals** use the active step’s inventory stacks or combat level. Loose inventory counts exclude supplies in the rune pouch, ship cargo and other storage. XP and inventory meters do not mark quests or purchases complete.
@@ -41,13 +55,13 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 
 To add a task, choose a permanent ID, put its destination in the relevant sites file, then add a `Step.note`, `Step.visit` or `Step.train` entry to the main route or [optional tasks](src/main/java/com/prifguide/route/Detours.java). A training step can also specify a destination. Add `tracking` for item, arena or combat targets. Register new chapters in [Section](src/main/java/com/prifguide/route/Section.java) and `Route.mainRoute()`. Keep the ID when editing the wording or moving a pin. Add [route tests](src/test/java/com/prifguide/route) for the location, required level and any change of direction.
 
-To change both cards, edit the row order in `GuideCard` or the drawing in `CardRenderer`. Each surface owns its last rendered image. The HUD and scene label share an immutable `OverlayStyle` while the sidebar retains its default appearance. Hiding HUD instructions leaves the sidebar text visible. The UI package takes display values and callbacks, so adding a chapter requires no new renderer.
+To change both cards, edit the row order in `GuideCard` or the drawing in `CardRenderer`. Each surface owns its last rendered image. The HUD and scene label share an immutable `OverlayStyle`. The sidebar uses the same `GlassTheme` with a fixed font size. Hiding HUD instructions leaves the sidebar text visible. The UI package takes display values and callbacks, so adding a chapter requires no new renderer.
 
 ## Build and verification
 
-The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
+The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/glass.png`, `target/glass-display.png`, `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build passed 111 tests, including overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Three isolated runs with RuneLite’s profile manager verified the default appearance, saved text-only mode at 18 px and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+A clean build passed 115 tests, including theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
 
 ### Repeat the map checks
 
