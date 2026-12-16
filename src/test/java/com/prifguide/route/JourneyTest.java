@@ -99,9 +99,28 @@ public class JourneyTest {
         assertTrue(j.later());
         assertEquals(0, j.laps());
         assertFalse(j.done().contains("travel"));
+        f.coins = 0;
+        j.observe(f);
         j.repeat(true);
         assertEquals("pyramid", j.selected().id);
         assertFalse(j.done().contains("pyramid"));
+    }
+
+    @Test void deathWithSavingsKeepsProgressAndPointsToTheCoffer() {
+        Journey j = new Journey();
+        Facts f = facts(3222, 3218);
+        j.observe(f);
+        f.coins = 0;
+        f.stored = 150_000;
+        j.observe(f);
+        j.repeat(true);
+        assertEquals("kit", j.selected().id);
+        assertTrue(j.done().contains("pyramid"));
+        assertEquals("LMS coffer", j.guidance().waypoint.label);
+        f.coins = 150_000;
+        f.stored = 0;
+        j.observe(f);
+        assertSame(Route.lookup("kit"), j.guidance());
     }
 
     @Test void stretchGoalDoesNotChangeRequiredMilestone() {

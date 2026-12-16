@@ -12,9 +12,9 @@ final class Pyramid {
     private Pyramid() {}
 
     static Step guide(WorldPoint player, int tops, int coins, int agilityLevel) {
-        int x = player == null ? 0 : player.getX();
-        int y = player == null ? 0 : player.getY();
-        int plane = player == null ? 0 : player.getPlane();
+        int x = player.getX();
+        int y = player.getY();
+        int plane = player.getPlane();
 
         // The final two circuits are a separate copy of the pyramid, with different planes.
         if (x >= 3040 && x <= 3049 && y >= 4693 && y <= 4702) {
@@ -29,12 +29,9 @@ final class Pyramid {
 
         if (agilityLevel < 30) return draynor(x, y, plane);
 
-        boolean camp = plane == 0 && x >= 3337 && x <= 3350 && y >= 2822 && y <= 2831;
-        boolean basin = plane == 0 && (
-            (x >= 3351 && x <= 3378 && y >= 2824 && y <= 2858)
-            || (x >= 3348 && x <= 3350 && y >= 2833 && y <= 2852)
-            || (x >= 3379 && x <= 3380 && y >= 2831 && y <= 2851));
-        boolean ready = coins >= 160_000 && agilityLevel >= 52;
+        boolean camp = inCamp(player);
+        boolean basin = inBasin(player);
+        boolean ready = coins >= Facts.PYRAMID_CASH && agilityLevel >= 52;
         if (basin && (tops > 0 || ready)) {
             return route("Return to camp", "Climb the rocks west of the stairs to reach Simon's camp.",
                 INNER_EXIT);
@@ -52,8 +49,8 @@ final class Pyramid {
                 "You have 52+ Agility and at least 160,000 gp. Move on to trip preparation.", Skill.AGILITY, 52);
         }
         if (basin) {
-            int needed = (160_000 - coins + 9_999) / 10_000;
-            String goal = coins >= 160_000 ? "Keep training to 52 Agility."
+            int needed = (Facts.PYRAMID_CASH - coins + 9_999) / 10_000;
+            String goal = coins >= Facts.PYRAMID_CASH ? "Keep training to 52 Agility."
                 : "Sell " + needed + (needed == 1 ? " more top" : " more tops") + " to reach 160k.";
             return route("Climb the pyramid", "Use the southwest stairs. Go clockwise, starting north. Reserve one slot for the top. " + goal,
                 BASE_STAIRS);

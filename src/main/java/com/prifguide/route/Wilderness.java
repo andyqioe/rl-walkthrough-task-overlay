@@ -1,5 +1,6 @@
 package com.prifguide.route;
 
+import com.prifguide.data.PyramidSites;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import static com.prifguide.data.RouteSites.*;
@@ -8,6 +9,10 @@ import static com.prifguide.route.Section.*;
 /** Directions to and from the course, including the paid route's prerequisites. */
 final class Wilderness {
     private Wilderness() {}
+
+    static final Step WITHDRAW = Step.train("travel", PREP, "Withdraw the fee",
+        "Teleport to Ferox via Clan Wars. Withdraw enough at the LMS coffer to carry 150,000 GP after buying supplies.",
+        COFFER, Skill.AGILITY, 52);
 
     static Step outbound(Facts f, Step obstacle) {
         if (obstacle != null) return lootSetup(f, obstacle);
@@ -22,13 +27,10 @@ final class Wilderness {
                 ENTRANCE, Skill.AGILITY, 52);
         }
 
-        if (f.agility() < 52 || f.coins < 150_000) {
-            if (f.agility() >= 52 && f.total() >= 150_000)
-                return Step.train("travel", PREP, "Withdraw the fee",
-                    "Teleport to Ferox via Clan Wars. Withdraw enough at the LMS coffer to carry 150,000 GP after buying supplies.",
-                    COFFER, Skill.AGILITY, 52);
+        // Finish the 160k rebuild and show both exits even after the first 150k is in hand.
+        if (!f.canFundTrip() || PyramidSites.inCamp(p) || PyramidSites.inBasin(p))
             return Pyramid.guide(p, f.tops, f.coins, f.agility());
-        }
+        if (f.needsWithdrawal()) return WITHDRAW;
         if (!f.knife) return Step.note("travel", PREP, "Bring a knife first",
             "No knife detected. Bring a knife or verify you can cut the web before pulling the Edgeville lever.");
         if (f.food + f.blighted == 0) return Step.note("travel", PREP, "Check your food",

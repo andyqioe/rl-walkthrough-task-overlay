@@ -9,6 +9,9 @@ import net.runelite.api.coords.WorldPoint;
 
 /** Captured on the client thread. Never retain a live inventory or actor on the EDT. */
 public final class Facts {
+    public static final int PYRAMID_CASH = 160_000;
+    public static final int ENTRY_FEE = 150_000;
+
     public final Map<Skill, Integer> xp = new EnumMap<>(Skill.class);
     public final Map<String, Boolean> kit = new LinkedHashMap<>();
     public WorldPoint point, arenaHint;
@@ -19,7 +22,9 @@ public final class Facts {
     public int level(Skill skill) { return Math.min(99, Experience.getLevelForXp(xp(skill))); }
     public int agility() { return level(Skill.AGILITY); }
     public long total() { return (long) coins + stored; }
-    public boolean ready() { return agility() >= 52 && coins >= 160_000; }
+    public boolean ready() { return agility() >= 52 && coins >= PYRAMID_CASH; }
+    boolean canFundTrip() { return agility() >= 52 && total() >= ENTRY_FEE; }
+    boolean needsWithdrawal() { return canFundTrip() && coins < ENTRY_FEE; }
     public boolean goalMet() { return agility() >= 70 && total() >= 10_000_000; }
     public boolean canSell() {
         int thieving = level(Skill.THIEVING);

@@ -2,7 +2,6 @@ package com.prifguide.route;
 
 import com.prifguide.data.PyramidSites;
 import com.prifguide.data.Waypoint;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,17 +46,8 @@ public final class Route {
         Step.train("goal", RETURN, "Check both goals",
             "Repeat trips to 70 Agility and 10m GP. The guide suggests 15–20m as a stretch. Keep blighted supplies for later Bounty crates (32 combat).", Skill.AGILITY, 70)
     );
-    public static final List<Step> EXTRAS = extras();
+    public static final List<Step> EXTRAS = Detours.ALL;
     private static final Map<String, Step> BY_ID = index();
-
-    private static List<Step> extras() {
-        List<Step> list = new ArrayList<>();
-        list.add(Step.train("alternative", GRINDS, "Skip the Wilderness",
-            "Use the UIM money guide for GP. Pay Cap’n Izzy 200 coins in Brimhaven, climb down and tag the changing active dispenser. Train to 70 Agility.",
-            IZZY, Skill.AGILITY, 70));
-        list.addAll(Detours.ALL);
-        return List.copyOf(list);
-    }
 
     private static Map<String, Step> index() {
         Map<String, Step> byId = new HashMap<>();
@@ -76,6 +66,7 @@ public final class Route {
         switch (selected.id) {
             case "alternative": return brimhaven(selected, f);
             case "pyramid": return Pyramid.guide(f.point, f.tops, f.coins, f.agility());
+            case "kit": return !f.wild && f.needsWithdrawal() ? Wilderness.WITHDRAW : selected;
             case "food": return later ? resupply(f) : selected;
             case "travel":
             case "laps": return Wilderness.outbound(f, obstacle);

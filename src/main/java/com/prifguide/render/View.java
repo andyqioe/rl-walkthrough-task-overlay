@@ -28,13 +28,13 @@ public final class View {
         this.selected = j.selected();
         this.step = step;
         this.show = Set.copyOf(show);
-        done = Set.copyOf(j.done());
+        done = j.done();
         manual = j.isManual(selected);
         laps = j.laps();
         target = j.target();
         goldMillions = j.goldMillions();
         later = j.later();
-        boolean pyramid = "pyramid".equals(selected.id);
+        boolean pyramid = "pyramid".equals(step.id);
         boolean main = !selected.group.optional;
         boolean course = "laps".equals(selected.id) || "return".equals(selected.id);
         if (show.contains(Display.XP)) {
@@ -44,9 +44,9 @@ public final class View {
                 skill(Skill.HITPOINTS, 36);
         }
         if (show.contains(Display.GP) && (main || "alternative".equals(step.id))) {
-            boolean fee = "food".equals(selected.id) || "travel".equals(selected.id);
+            boolean fee = "food".equals(step.id) || "travel".equals(step.id);
             long gp = pyramid || fee ? f.coins : f.total();
-            long goal = pyramid ? 160_000 : fee ? 150_000 : goldMillions * 1_000_000L;
+            long goal = pyramid ? Facts.PYRAMID_CASH : fee ? Facts.ENTRY_FEE : goldMillions * 1_000_000L;
             String label = pyramid ? "Cash / 160k" : fee ? "Fee / 150k" : "GP / " + goldMillions + "m";
             meters.add(new Meter(Display.GP, label, number(gp), gp, goal));
         }

@@ -116,7 +116,8 @@ public final class Journey {
     public void repeat(boolean afterDeath) {
         if (!afterDeath && !later && target == 50) target = 100;
         later = later || !afterDeath;
-        if (afterDeath) {
+        boolean rebuild = afterDeath && (latest == null || !latest.canFundTrip());
+        if (rebuild) {
             done.remove("pyramid");
             manual.remove("pyramid");
         }
@@ -124,7 +125,7 @@ public final class Journey {
         manual.removeAll(TRIP);
         laps = 0;
         course.reset();
-        selected = Route.lookup(afterDeath ? "pyramid" : "kit");
+        selected = Route.lookup(rebuild ? "pyramid" : "kit");
     }
 
     public String encode() {

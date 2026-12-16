@@ -1,11 +1,24 @@
 package com.prifguide.data;
 
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.NpcID;
 import net.runelite.api.gameval.ObjectID;
 
 /** Agility Pyramid approach, landings and fallback rooftops. See docs/pyramid.md. */
 public final class PyramidSites {
     private PyramidSites() {}
+
+    public static boolean inCamp(WorldPoint p) {
+        return p.getPlane() == 0 && p.getX() >= 3337 && p.getX() <= 3350 && p.getY() >= 2822 && p.getY() <= 2831;
+    }
+
+    public static boolean inBasin(WorldPoint p) {
+        int x = p.getX(), y = p.getY();
+        return p.getPlane() == 0 && (
+            (x >= 3351 && x <= 3378 && y >= 2824 && y <= 2858)
+            || (x >= 3348 && x <= 3350 && y >= 2833 && y <= 2852)
+            || (x >= 3379 && x <= 3380 && y >= 2831 && y <= 2851));
+    }
 
     public static final Waypoint SHANTAY_PASS = Waypoint.object("Shantay Pass", 3302, 3116, 0,
         ObjectID.SHANTAY_PASS_HENGE_DOORWAY);

@@ -4,6 +4,7 @@ import java.util.List;
 import net.runelite.api.Skill;
 
 import static com.prifguide.data.DetourSites.*;
+import static com.prifguide.data.RouteSites.IZZY;
 import static com.prifguide.route.Section.*;
 
 /** Optional checklists under Wilderness Agility. See docs/detours.md for map and quest checks. */
@@ -11,6 +12,9 @@ final class Detours {
     private Detours() {}
 
     static final List<Step> ALL = List.of(
+        Step.train("alternative", GRINDS, "Skip the Wilderness",
+            "Use the UIM money guide for GP. Pay Cap’n Izzy 200 coins in Brimhaven, climb down and tag the changing active dispenser. Train to 70 Agility.",
+            IZZY, Skill.AGILITY, 70),
         Step.note("grindBuild", GRINDS, "Choose a build",
             "Staying for a long grind? Review the optional 36 Hitpoints checklist before spending combat XP. The guide's usual starting build has 32 Hitpoints and 40 Prayer."),
         Step.train("grindFish", GRINDS, "Fish to 53",

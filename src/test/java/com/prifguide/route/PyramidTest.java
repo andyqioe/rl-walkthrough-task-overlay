@@ -107,7 +107,8 @@ class PyramidTest {
 
     @Test
     void lowLevelFallbackFollowsTheDraynorRoofs() {
-        Step start = Pyramid.guide(null, 0, 0, 1);
+        WorldPoint village = new WorldPoint(3096, 3276, 0);
+        Step start = Pyramid.guide(village, 0, 0, 1);
         check(start, 3103, 3279, 0, 11404);
         assertEquals(30, start.goal.level);
         int[][] landings = {
@@ -118,6 +119,6 @@ class PyramidTest {
             Step next = Pyramid.guide(new WorldPoint(row[0], row[1], 3), 0, 0, 29);
             assertEquals(row[2], next.waypoint.objects.get(0));
         }
-        assertEquals(52, Pyramid.guide(null, 0, 0, 30).goal.level);
+        assertEquals(52, Pyramid.guide(village, 0, 0, 30).goal.level);
     }
 }
