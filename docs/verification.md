@@ -1,6 +1,6 @@
-# Main checklist verification
+# Wilderness Agility verification
 
-The plugin follows the [16 December 2026 walkthrough, revision 15435358](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas?oldid=15435358#Wilderness_Agility). The active chapter ends before “MTA and Protect Melee”. The optional branch is available in Extras. Guide recommendations, including trip length and sale batches, are adjustable or manually checked. Concrete game mechanics take precedence over stale examples.
+The plugin follows the [16 December 2026 walkthrough, revision 15435358](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas?oldid=15435358#Wilderness_Agility). This chapter leads into [MTA and Protect from Melee](mta.md). The optional branch is available in Extras. Guide recommendations, including trip length and sale batches, are adjustable or manually checked. Concrete game mechanics take precedence over stale examples.
 
 ## Preparation
 

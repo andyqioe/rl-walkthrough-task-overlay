@@ -1,24 +1,29 @@
-# Prif Guide · Wilderness Agility
+# Prif Guide · UIM Walkthrough
 
-A local RuneLite plugin for the [Wilderness Agility chapter of the UIM walkthrough to Prifddinas](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Wilderness_Agility). It covers 12 main tasks and 47 optional tasks, including the Brimhaven alternative, other grinds, mass worlds and the optional Hitpoints build.
+A local RuneLite plugin for the [Ultimate Ironman walkthrough to Prifddinas](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Wilderness_Agility). Follow 14 chapters from Wilderness Agility through the PvM epilogue, including the optional Sailing route. The sidebar has 751 chapter tasks and 47 Wilderness extras. Some guide checkboxes are split into smaller stops, purchases and goals.
+
+![Chapter picker, current task and sample HUD meters for Magic, Prayer, points and runes](docs/chapters.png)
 
 ## Start playing
 
 For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`. Open [run.command](run.command) on macOS or run `./run.command` from the repository. It starts a separate RuneLite development client with the plugin loaded. The local build uses the Java runtime bundled with RuneLite on macOS when `JAVA_HOME` is unset. The installed RuneLite app and Plugin Hub remain unchanged.
 
 1. Open the **mountain icon** in the right sidebar. Log in to load your character's checklist. If needed, search RuneLite's plugin list for **Prif Guide**.
-2. Choose **Route** or **Extras**. Click any task's checkbox to mark it finished or click again to reopen it. Click the task name to see its instructions. The arrows change steps without changing checkmarks. **Check and continue** finishes the current task and advances. **Mark unfinished** reopens the selected task.
-3. Select **Run the course** to change the lap target or correct a missed ticket. **Leave the course now** points to the exit even before the target. At the end, choose **Start another trip** or use **Died? Rebuild supplies** after a death.
-4. Open **Extras** for optional routes. Use **Display** to switch the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links independently. The sidebar retains the active instruction when the HUD is hidden.
+2. Open **Route → Chapters** and pick a chapter. For the Mage Training Arena and 43 Prayer, select **MTA & Protect Melee**. Each chapter shows its checked count and opens at the first unfinished task. A completed chapter opens at its first task. **Extras** contains the Wilderness alternatives and optional grinds.
+3. Select a task name for directions. Click its checkbox to finish it, then click again to reopen it. Use the arrows to move between steps and chapters without changing checkmarks. **Check and continue** finishes the current task and advances. **Mark unfinished** reopens it.
+4. Open **Display** to control the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links. The sidebar retains the active instruction when the HUD is hidden.
+5. In **Wilderness Agility**, select **Run the course** to change the lap target or correct a missed ticket. **Leave the course now** points to the exit even before the target. At the end, choose **Start another trip** or use **Died? Rebuild supplies** after a death.
 
 ![RuneLite sidebar and game overlays rendered with sample data](docs/preview.png)
 
 ## Reading the guide
 
 - **Mint dots** show a walking path on the loaded collision map. The mint tile and label mark the destination. Gold outlines identify matching objects and NPCs. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
-- **XP** uses the current base skill XP and RuneLite's level table. The first milestone needs 52 Agility and 160,000 carried GP. The main goal needs 70 Agility and 10 million GP across inventory and the LMS coffer. Under **Store spare coins** or **Check both goals**, select 15m or 20m to track a stretch target.
+- **XP** uses the current base skill XP and RuneLite's level table. In Wilderness Agility, the first milestone needs 52 Agility and 160,000 carried GP. The main goal needs 70 Agility and 10 million GP across inventory and the LMS coffer. Under **Store spare coins** or **Check both goals**, select 15m or 20m to track a stretch target.
+- **Arena points** use the visible training room or lobby balances. A dash means the value is unavailable. After Bones to Peaches unlocks, its cost comes off the remaining targets. The route defers the rune pouch and mud rune to Smithing and the optional Master wand to Slayer.
+- **Item and combat goals** use the active step’s inventory stacks or combat level. Loose inventory counts exclude supplies in the rune pouch, ship cargo and other storage. XP and inventory meters do not mark quests or purchases complete.
 - **Claimed laps** count observed increases of one Wilderness agility ticket inside the course. The counter survives ticket redemption and world hops. The server's reward streak is separate. The guide suggests about 50 laps on trip one and 100–150+ later, depending on risk.
-- **Checkmarks** and trip settings are saved per character through RuneLite. All 59 tasks are editable. The Pyramid, course entry, lap target and final goals can check themselves. A manual check or uncheck takes priority through game updates and restarts. Select that task and click **Resume automatic checks** to use its live requirements again. Meters always show real progress. If a task is hidden, enable **Display → Completed tasks**.
+- **Checkmarks** and trip settings are saved per character through RuneLite. All 798 tasks are editable. The Pyramid, course entry, lap target and final goals can check themselves. A manual check or uncheck takes priority through game updates and restarts. Select that task and click **Resume automatic checks** to use its live requirements again. Manual edits leave the underlying meters unchanged. If a task is hidden, enable **Display → Completed tasks**.
 - **New trips** reset the gear, food, travel, laps, exit, bag, sale and coffer tasks and their manual choices. **Died? Rebuild supplies** resets the Pyramid task if you still need Agility or cash for entry. With 52 Agility and enough GP saved, the guide points to the LMS coffer when you need to withdraw the fee. Other completed tasks carry over. Spending GP after reaching a milestone leaves its checkmark intact.
 - **Display choices** belong to the RuneLite configuration profile. The plugin observes game state and draws guidance. All movement, combat, payments, item handling and world changes are yours.
 
@@ -29,18 +34,45 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 | Layer | Responsibility |
 |---|---|
 | [Map data](src/main/java/com/prifguide/data) | Each activity has a catalogue of named tiles. A [waypoint](src/main/java/com/prifguide/data/Waypoint.java) has a plane and optional object or NPC IDs. |
-| [Route rules](src/main/java/com/prifguide/route) | [Step](src/main/java/com/prifguide/route/Step.java) defines notes, visits and skill targets. [Route](src/main/java/com/prifguide/route/Route.java) selects the current instruction. [Journey](src/main/java/com/prifguide/route/Journey.java) tracks checks and trip progress. |
+| [Route rules](src/main/java/com/prifguide/route) | [Step](src/main/java/com/prifguide/route/Step.java) defines notes, visits and skill targets with optional [counters](src/main/java/com/prifguide/route/Counter.java). [Route](src/main/java/com/prifguide/route/Route.java) selects the current instruction. [Journey](src/main/java/com/prifguide/route/Journey.java) tracks checks and trip progress. |
 | [RuneLite integration](src/main/java/com/prifguide/PrifGuidePlugin.java) | [RuneLiteReader](src/main/java/com/prifguide/RuneLiteReader.java) reads game values once per tick. [CharacterProgress](src/main/java/com/prifguide/CharacterProgress.java) saves changes under the character key. |
 | [Rendering](src/main/java/com/prifguide/render) | A shared view supplies the sidebar, HUD, scene markers and both maps. Swing sends edits to the client thread with the displayed character key. |
 
-To add a task, choose a permanent ID, put its destination in the relevant sites file, then add a `Step.note`, `Step.visit` or `Step.train` entry to the main route or [optional tasks](src/main/java/com/prifguide/route/Detours.java). A training step can also specify a destination. Keep the ID when editing the wording or moving a pin. Add [route tests](src/test/java/com/prifguide/route) for the location, required level and any change of direction.
+To add a task, choose a permanent ID, put its destination in the relevant sites file, then add a `Step.note`, `Step.visit` or `Step.train` entry to the main route or [optional tasks](src/main/java/com/prifguide/route/Detours.java). A training step can also specify a destination. Add `tracking` for item, arena or combat targets. Register new chapters in [Section](src/main/java/com/prifguide/route/Section.java) and `Route.mainRoute()`. Keep the ID when editing the wording or moving a pin. Add [route tests](src/test/java/com/prifguide/route) for the location, required level and any change of direction.
 
 ## Build and verification
 
-The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Run `mvn -Dprif.preview=true test` to regenerate `target/preview.png` from the Swing and overlay renderers.
+The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build passed 74 automated tests, including checking and reopening every sidebar item. Three isolated RuneLite launches on macOS verified plugin activation, separate lap targets and manual overrides for two synthetic characters across two restarts. The same check verified that a recovery copy of an unreadable record survived the restart. No game account was used. Live timing, game updates, individual quest state and PvP conditions still require player judgment.
+A clean build passed 100 tests, including checking and reopening every sidebar item. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
 
-Navigation uses authored waypoints for travel and local pathfinding on the current plane. Distant pins give direction until their map area loads. Instances suppress scene markers and paths. Optional quest and diary tasks cover the key actions in the linked chapter. Use the in-game journal for additional requirements. For a route check, see the [main checklist](docs/verification.md), [Pyramid](docs/pyramid.md), [course and return route](docs/course.md) and [optional tasks](docs/detours.md).
+### Repeat the map checks
+
+Run these commands from the repository with JDK 17, Maven, Python 3.9+ and curl. The first map check downloads the reference files to `target/map-check`. Use `--cache` with another directory to keep them across clean builds.
+
+```sh
+mvn clean package
+python3 tools/check_map.py
+python3 tools/check_map.py --offline MtaSites
+```
+
+The [map checker](tools/check_map.py) reads the [compiled waypoints](tools/MapSites.java) and compares them with [OpenRS2 cache 2796](https://archive.openrs2.org/caches/runescape/2796) and the [Shortest Path v1.23.2 collision map](https://github.com/Skretzo/shortest-path/tree/v1.23.2/src/main/resources). All 459 named waypoints passed.
+
+| Marker | Count | Check |
+|---|---:|---|
+| Fixed object | 114 | At least one matching object ID on the player plane within two tiles, accounting for bridges, plus a nearby walking connection |
+| NPC area | 219 | Nearby walking connection. RuneLite checks the NPC ID within 12 tiles at runtime |
+| Other land tile | 117 | Walking connection within two tiles on the specified plane |
+| Offshore | 9 | Nonzero sea-map entry at the destination. No walking line across water |
+
+These checks cannot establish a complete route, the current position of a moving NPC, a quest-dependent spawn or a navigable sailing course. Local paths use the collision map on the current plane. Distant pins give direction until their area loads. Instances suppress scene markers and paths. Quest steps cover starts and key checkpoints. Use the in-game journal for dialogue, puzzles and outstanding prerequisites. Live MTA widget timing and the full route still need in-game testing.
+
+### Chapter notes and sources
+
+- [Wilderness Agility](docs/verification.md) · [Pyramid](docs/pyramid.md) · [Course and return route](docs/course.md) · [Extras](docs/detours.md)
+- [Mage Training Arena and Protect from Melee](docs/mta.md)
+- [Tempoross, Wintertodt, Smithing, Farming and Construction](docs/skilling.md)
+- [Combat quests, Herblore, Barrows gloves and Guardians of the Rift](docs/combats.md)
+- [Slayer, level 70 skills, Song of the Elves, Sailing and the PvM epilogue](docs/finale.md)
 
 The source guide is by the [Old School RuneScape Wiki contributors](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas?action=history). The adapted checklist text is available under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). The overlay uses original graphics.
