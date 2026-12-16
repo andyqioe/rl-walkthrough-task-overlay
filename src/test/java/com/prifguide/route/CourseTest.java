@@ -17,8 +17,18 @@ class CourseTest {
         return new WorldPoint(x, y, 0);
     }
 
+    private Step next(WorldPoint point, boolean available, boolean leaving, int tickets, int xp) {
+        course.observe(point, available, tickets, xp);
+        return course.direction(leaving);
+    }
+
+    private Step guide(WorldPoint point, boolean available, boolean leaving, int tickets) {
+        course.reset();
+        return next(point, available, leaving, tickets, 0);
+    }
+
     private Step tick(int x, int y, int xp) {
-        return course.next(at(x, y), false, false, 0, xp);
+        return next(at(x, y), false, false, 0, xp);
     }
 
     // The expected anchors are independent of the production gameval names.
@@ -33,7 +43,7 @@ class CourseTest {
         "2999,10345, 3005,10362, 17385"
     })
     void recoversMidLap(int x, int y, int targetX, int targetY, int object) {
-        Step s = Course.guide(at(x, y), false, false, 0);
+        Step s = guide(at(x, y), false, false, 0);
         assertEquals(at(targetX, targetY), s.waypoint.tile);
         assertEquals(List.of(object), s.waypoint.objects);
         assertTrue(s.instruction.length() <= 170);
@@ -55,9 +65,9 @@ class CourseTest {
         Step tag = tick(2994, 3933, xp);
         assertEquals(at(3005, 3935), tag.waypoint.tile);
         assertEquals(List.of(53224), tag.waypoint.objects);
-        assertSame(CourseSites.PIPE, course.next(at(3005, 3935), false, false, 1, xp).waypoint);
+        assertSame(CourseSites.PIPE, next(at(3005, 3935), false, false, 1, xp).waypoint);
         // A ticket redemption must never look like an obstacle.
-        assertSame(CourseSites.PIPE, course.next(at(3005, 3935), false, false, 0, xp + 200).waypoint);
+        assertSame(CourseSites.PIPE, next(at(3005, 3935), false, false, 0, xp + 200).waypoint);
     }
 
     @Test
@@ -86,51 +96,51 @@ class CourseTest {
     @Test
     void availabilityTakesPriorityUntilClaimedEvenOnFinalLap() {
         WorldPoint finish = at(2993, 3933);
-        assertEquals("Tag the dispenser", course.next(finish, true, true, 49, 100000).title);
-        assertEquals("Tag the dispenser", course.next(at(3005, 3935), true, true, 49, 100000).title);
-        assertEquals("Redeem before leaving", course.next(at(3005, 3935), false, true, 50, 100000).title);
-        assertSame(Course.exit(), course.next(at(3005, 3935), false, true, 0, 110500));
-        assertEquals(List.of(23552, 23554), Course.exit().waypoint.objects);
+        assertEquals("Tag the dispenser", next(finish, true, true, 49, 100000).title);
+        assertEquals("Tag the dispenser", next(at(3005, 3935), true, true, 49, 100000).title);
+        assertEquals("Redeem before leaving", next(at(3005, 3935), false, true, 50, 100000).title);
+        assertSame(Course.EXIT, next(at(3005, 3935), false, true, 0, 110500));
+        assertEquals(List.of(23552, 23554), Course.EXIT.waypoint.objects);
     }
 
     @Test
     void lootChecksApplyToStartingAndClaimingButNotRedeeming() {
         WorldPoint dispenser = at(3005, 3935);
-        Step tag = Course.guide(dispenser, true, true, 49);
-        Step redeem = Course.guide(dispenser, false, true, 50);
+        Step tag = guide(dispenser, true, true, 49);
+        Step redeem = guide(dispenser, false, true, 50);
         assertSame(tag.waypoint, redeem.waypoint);
-        assertTrue(Course.needsLootSetup(Course.guide(dispenser, false, false, 0)));
+        assertTrue(Course.needsLootSetup(guide(dispenser, false, false, 0)));
         assertTrue(Course.needsLootSetup(tag));
         assertFalse(Course.needsLootSetup(redeem));
-        assertFalse(Course.needsLootSetup(Course.guide(at(3005, 3952), false, false, 0)));
-        assertFalse(Course.needsLootSetup(Course.exit()));
+        assertFalse(Course.needsLootSetup(guide(at(3005, 3952), false, false, 0)));
+        assertFalse(Course.needsLootSetup(Course.EXIT));
     }
 
     @Test
     void urgentExitPreservesOnlyRequiredCrossings() {
-        Step underground = Course.guide(at(3005, 10362), false, false, 20);
-        Step rocks = Course.guide(at(2994, 3937), false, false, 20);
+        Step underground = guide(at(3005, 10362), false, false, 20);
+        Step rocks = guide(at(2994, 3937), false, false, 20);
         assertSame(underground, Course.exitFrom(underground));
         assertSame(rocks, Course.exitFrom(rocks));
-        assertSame(Course.exit(), Course.exitFrom(Course.guide(at(3005, 3958), false, false, 20)));
-        assertSame(Course.exit(), Course.exitFrom(Course.guide(at(3005, 3935), true, true, 20)));
-        assertSame(Course.exit(), Course.exitFrom(Course.guide(at(3005, 3935), false, true, 20)));
+        assertSame(Course.EXIT, Course.exitFrom(guide(at(3005, 3958), false, false, 20)));
+        assertSame(Course.EXIT, Course.exitFrom(guide(at(3005, 3935), true, true, 20)));
+        assertSame(Course.EXIT, Course.exitFrom(guide(at(3005, 3935), false, true, 20)));
     }
 
     @ParameterizedTest
     @CsvSource({"1,200", "10,200", "11,210", "50,210", "51,220", "100,220", "101,230", "150,230"})
     void redeemTiersApplyToEveryTicket(int tickets, int rate) {
-        Step s = Course.guide(at(3005, 3935), false, true, tickets);
+        Step s = guide(at(3005, 3935), false, true, tickets);
         assertTrue(s.instruction.contains(rate + " each"));
         assertTrue(s.instruction.replace(",", "").contains(tickets * rate + " XP"));
     }
 
     @Test
     void leavingUsesReachableTargetsAndAllowsBypassingTheDispenserAtGate() {
-        assertSame(CourseSites.LADDER, Course.guide(at(3005, 10362), false, true, 20).waypoint);
-        assertSame(CourseSites.ROCKS, Course.guide(at(2994, 3937), false, true, 20).waypoint);
-        assertSame(Course.exit(), Course.guide(at(2998, 3931), true, true, 20));
-        assertEquals(at(2998, 3931), Course.exit().waypoint.tile);
+        assertSame(CourseSites.LADDER, guide(at(3005, 10362), false, true, 20).waypoint);
+        assertSame(CourseSites.ROCKS, guide(at(2994, 3937), false, true, 20).waypoint);
+        assertSame(Course.EXIT, guide(at(2998, 3931), true, true, 20));
+        assertEquals(at(2998, 3931), Course.EXIT.waypoint.tile);
     }
 
     @Test

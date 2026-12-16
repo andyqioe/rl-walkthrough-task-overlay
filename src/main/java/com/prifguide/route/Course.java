@@ -28,10 +28,11 @@ final class Course {
     private static final Step LADDER = lap("Climb out of the pit",
         "Use the northeast ladder. Watch for skeletons and other players. Retry the obstacle you fell from to keep the lap bonus.",
         CourseSites.LADDER);
-    private static final Step EXIT = lap("Leave the course",
+    static final Step EXIT = lap("Leave the course",
         "Open the south gate and cross the walkway. Leaving forfeits your deposit and resets the reward streak.",
         CourseSites.EXIT);
 
+    private WorldPoint location;
     private Step expected;
     private int lastXp = -1;
     private int lastTickets;
@@ -43,10 +44,6 @@ final class Course {
 
     static Step dispenser(String title, String instruction) {
         return lap(title, instruction, CourseSites.DISPENSER);
-    }
-
-    static Step exit() {
-        return EXIT;
     }
 
     // Redeeming tickets shares the dispenser with tagging, but needs neither payment nor a bag.
@@ -75,33 +72,38 @@ final class Course {
         return x >= 2990 && x <= 3007;
     }
 
+    boolean active() { return location != null; }
+
     void reset() {
+        location = null;
         expected = null;
         lastXp = -1;
         lastTickets = 0;
         wasAvailable = false;
     }
 
-    static Step guide(WorldPoint player, boolean available, boolean leaving, int tickets) {
-        return new Course().next(player, available, leaving, tickets, 0);
-    }
-
-    Step next(WorldPoint player, boolean available, boolean leaving, int tickets, int agilityXp) {
+    // Count a ticket only between consecutive in-course samples, never across a login or hop.
+    boolean observe(WorldPoint player, boolean available, int tickets, int agilityXp) {
         if (!inside(player)) {
             reset();
-            return null;
+            return false;
         }
+        boolean newTicket = active() && tickets == lastTickets + 1;
+        location = player;
         int gain = lastXp < 0 ? 0 : agilityXp - lastXp;
         boolean claimed = (wasAvailable && !available) || tickets > lastTickets;
         lastXp = agilityXp;
         lastTickets = tickets;
         wasAvailable = available;
+        advance(player.getX(), player.getY(), gain, claimed, available);
+        return newTicket;
+    }
 
-        int x = player.getX(), y = player.getY();
+    private void advance(int x, int y, int gain, boolean claimed, boolean available) {
         if (y >= 10340) {
             // Both pits lead to the same ladder. Keep the failed obstacle while walking there.
             if (expected != ROPE && expected != LOG) expected = y >= 10354 ? ROPE : LOG;
-            return LADDER;
+            return;
         }
         if (expected == null || expected == TAG && claimed) expected = infer(x, y);
 
@@ -117,13 +119,19 @@ final class Course {
         // The southwest platform is disconnected from the exit except via the climbing rocks.
         if (rocksSide(x, y)) {
             expected = ROCKS;
-            return ROCKS;
+            return;
         }
         if (expected == ROCKS && y <= 3933) expected = PIPE; // No bonus after a skipped obstacle.
-        if (leaving && player.distanceTo(CourseSites.EXIT.tile) <= 2) return EXIT;
+    }
+
+    // Changing the lap target can change the instruction without consuming a second game sample.
+    Step direction(boolean leaving) {
+        if (!active()) return null;
+        if (location.getY() >= 10340) return LADDER;
+        if (!leaving || expected == ROCKS) return expected;
+        if (location.distanceTo(CourseSites.EXIT.tile) <= 2) return EXIT;
         if (expected == TAG) return TAG;
-        if (leaving) return tickets > 0 ? redeem(tickets) : EXIT;
-        return expected;
+        return lastTickets > 0 ? redeem(lastTickets) : EXIT;
     }
 
     private static boolean rocksSide(int x, int y) {
