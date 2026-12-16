@@ -11,7 +11,7 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 1. Open the **mountain icon** in the right sidebar. Log in to load your character's checklist. If needed, search RuneLite's plugin list for **Prif Guide**.
 2. Open **Route → Chapters** and pick a chapter. For the Mage Training Arena and 43 Prayer, select **MTA & Protect Melee**. Each chapter shows its checked count and opens at the first unfinished task. A completed chapter opens at its first task. **Extras** contains the Wilderness alternatives and optional grinds.
 3. Select a task name for directions. Click its checkbox to finish it, then click again to reopen it. Use the arrows to move between steps and chapters without changing checkmarks. **Check and continue** finishes the current task and advances. **Mark unfinished** reopens it.
-4. Open **Display** to control the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links. The sidebar retains the active instruction when the HUD is hidden.
+4. Open **Display** to control the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links. Enable **Text only** to remove the backgrounds and bars from the overlay and destination label. Numeric progress stays visible. **Font size** sets the overlay body text from 11 to 20 px and scales the headings, meters and scene label with it. The sidebar keeps its own size. **Restore all visuals** restores the 13 px default, backgrounds and visibility choices.
 5. In **Wilderness Agility**, select **Run the course** to change the lap target or correct a missed ticket. **Leave the course now** points to the exit even before the target. At the end, choose **Start another trip** or use **Died? Rebuild supplies** after a death.
 
 ![RuneLite sidebar and game overlays rendered with sample data](docs/preview.png)
@@ -41,13 +41,13 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 
 To add a task, choose a permanent ID, put its destination in the relevant sites file, then add a `Step.note`, `Step.visit` or `Step.train` entry to the main route or [optional tasks](src/main/java/com/prifguide/route/Detours.java). A training step can also specify a destination. Add `tracking` for item, arena or combat targets. Register new chapters in [Section](src/main/java/com/prifguide/route/Section.java) and `Route.mainRoute()`. Keep the ID when editing the wording or moving a pin. Add [route tests](src/test/java/com/prifguide/route) for the location, required level and any change of direction.
 
-To change both cards, edit the row order in `GuideCard` or the drawing in `CardRenderer`. Each surface owns its last rendered image. Hiding HUD instructions leaves the sidebar text visible. The UI package takes display values and callbacks, so adding a chapter requires no new renderer.
+To change both cards, edit the row order in `GuideCard` or the drawing in `CardRenderer`. Each surface owns its last rendered image. The HUD and scene label share an immutable `OverlayStyle` while the sidebar retains its default appearance. Hiding HUD instructions leaves the sidebar text visible. The UI package takes display values and callbacks, so adding a chapter requires no new renderer.
 
 ## Build and verification
 
 The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build passed 105 tests, including image reuse, visibility changes and checking and reopening every sidebar item. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+A clean build passed 111 tests, including overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Three isolated runs with RuneLite’s profile manager verified the default appearance, saved text-only mode at 18 px and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
 
 ### Repeat the map checks
 
