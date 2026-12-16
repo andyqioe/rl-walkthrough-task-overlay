@@ -17,6 +17,7 @@ final class CharacterProgress {
         this.profile = profile;
         saved = config.getConfiguration(GROUP, profile, KEY);
         journey = Journey.load(saved);
+        journey.beginQuestSync();
         // Preserve the original before migrating a legacy record or replacing unreadable data.
         if (saved != null && !saved.isBlank() && !saved.equals(journey.encode()))
             config.setConfiguration(GROUP, profile, "previousJourney", saved);

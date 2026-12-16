@@ -30,6 +30,14 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 
 ![RuneLite sidebar and game overlays rendered with sample data](docs/preview.png)
 
+## Sync completed quests
+
+Log in with Prif Guide enabled. Over the first few game ticks, the plugin checks RuneLite's quest journal and fills in eligible walkthrough and Extras rows, even if you have never selected them. The scan keeps your current task and works with Quest Helper disabled. It never starts a helper.
+
+- One completion can cover several steps. Each Recipe for Disaster branch has its own check. Rows with a separate purchase, diary task or other independent objective stay manual.
+- Your manual checks and unchecks take priority on every login. Select a task and click **Resume automatic checks** to use its game status again.
+- The scan only adds checkmarks. If you disconnect during the scan, your next login picks up any remaining eligible tasks. Each character has separate progress.
+
 ## Follow Quest Helper
 
 Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in RuneLite. Leave **Prif Guide → Display → Follow Quest Helper** on and click a **quest title** in the walkthrough. Prif Guide starts the matching helper and keeps the walkthrough sidebar open. You still start the in-game quest yourself. Clicking the checkbox only changes the checkmark.
@@ -37,7 +45,6 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 - The HUD, sidebar, walking dots, destination tile, label, distance, minimap pointer and world map pin follow the active step. Selecting a different quest switches helpers. Clicking the same title resumes a stopped helper.
 - Prif Guide checks a selected quest task when RuneLite reports that quest finished. An already completed quest gets checked immediately. Stopping the helper leaves the task open. Changing tasks or restarting RuneLite preserves pending checks for that character. Completing a quest keeps your place in the list.
 - Hover over a title to see which helper it opens. **Check manually** means the row has a separate objective such as a diary task or a purchase. There are 218 linked steps across 154 quests and miniquests. Of those steps, 200 support automatic checks and 18 keep manual checks. Recipe for Disaster uses a separate check for each branch.
-- Manually uncheck a step to keep it open. Select it and choose **Resume automatic checks** to use the game result again.
 - Stop the helper to resume walkthrough directions. **Use walkthrough** turns off following and automatic launches for this RuneLite profile. Completion checks continue even with Quest Helper disabled. Turn following back on in **Display**.
 - Steps without a target clear the old markers. Walking dots require a nearby destination on the loaded collision map. In an instance, only an unambiguous room on your plane gets a local path. Quest Helper handles NPC and object highlights, puzzles and dialogue choices.
 
@@ -48,7 +55,7 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 - **Arena points** use the visible training room or lobby balances. A dash means the value is unavailable. After Bones to Peaches unlocks, its cost comes off the remaining targets. The route defers the rune pouch and mud rune to Smithing and the optional Master wand to Slayer.
 - **Item and combat goals** use the active step’s inventory stacks or combat level. Loose inventory counts exclude supplies in the rune pouch, ship cargo and other storage. XP and inventory meters do not mark quests or purchases complete.
 - **Claimed laps** count observed increases of one Wilderness agility ticket inside the course. The counter survives ticket redemption and world hops. The server's reward streak is separate. The guide suggests about 50 laps on trip one and 100–150+ later, depending on risk.
-- **Checkmarks** and trip settings are saved per character through RuneLite. All 798 tasks are editable. Selected quest tasks, the Pyramid, course entry, lap target and final goals can check themselves. A manual check or uncheck takes priority through game updates and restarts. Select that task and click **Resume automatic checks** to use its live requirements again. Manual edits leave the underlying meters unchanged. If a task is hidden, enable **Display → Completed tasks**.
+- **Checkmarks** and trip settings are saved per character through RuneLite. All 798 tasks are editable. Eligible quest tasks, the Pyramid, course entry, lap target and final goals can check themselves. A manual check or uncheck takes priority through game updates and restarts. Select that task and click **Resume automatic checks** to use its live requirements again. Manual edits leave the underlying meters unchanged. If a task is hidden, enable **Display → Completed tasks**.
 - **New trips** reset the gear, food, travel, laps, exit, bag, sale and coffer tasks and their manual choices. **Died? Rebuild supplies** resets the Pyramid task if you still need Agility or cash for entry. With 52 Agility and enough GP saved, the guide points to the LMS coffer when you need to withdraw the fee. Other completed tasks carry over. Spending GP after reaching a milestone leaves its checkmark intact.
 - **Display choices** belong to the RuneLite configuration profile. The plugin observes game state and draws guidance. All movement, combat, payments, item handling and world changes are yours.
 
@@ -73,7 +80,9 @@ To change both cards, edit the row order in `GuideCard` or the drawing in `CardR
 
 The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/glass.png`, `target/glass-display.png`, `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build with Quest Helper 4.19.0 passed 135 tests, including theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility, quest following and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+A clean build with Quest Helper 4.19.0 passed 140 tests, including theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility, quest following and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+
+The [login tests](src/test/java/com/prifguide/route/QuestLoginTest.java) cover 200 eligible tasks across 151 distinct quest records. The scan reads up to 32 additional quest states per tick, then stops. Isolated runs with simulated game responses verified profile changes, logout, restart, manual overrides and sidebar updates.
 
 ### Repeat the Quest Helper check
 
