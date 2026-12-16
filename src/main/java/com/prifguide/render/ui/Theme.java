@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Paint;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 
@@ -37,6 +38,20 @@ public final class Theme {
         g.fill(shape);
         g.setColor(outline);
         g.draw(shape);
+    }
+
+    /** A one-pixel outline keeps unbacked text legible over bright scenery. */
+    public static void drawText(Graphics2D g, String text, int x, int y, boolean outlined) {
+        if (outlined) {
+            Paint foreground = g.getPaint();
+            g.setColor(INK);
+            g.drawString(text, x - 1, y);
+            g.drawString(text, x + 1, y);
+            g.drawString(text, x, y - 1);
+            g.drawString(text, x, y + 1);
+            g.setPaint(foreground);
+        }
+        g.drawString(text, x, y);
     }
 
     public static void prepare(Graphics2D g) {
