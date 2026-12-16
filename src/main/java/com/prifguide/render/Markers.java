@@ -1,6 +1,7 @@
 package com.prifguide.render;
 
 import com.prifguide.data.Waypoint;
+import com.prifguide.render.ui.Theme;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -147,16 +148,16 @@ public final class Markers extends Overlay {
         if (local == null) return null;
         Graphics2D g = (Graphics2D) graphics.create();
         try {
-            Art.prepare(g);
+            Theme.prepare(g);
             g.setStroke(new BasicStroke(2f));
             for (WorldPoint tile : trail) {
                 LocalPoint loc = LocalPoint.fromWorld(world, tile);
                 if (loc == null) continue;
                 Point dot = Perspective.localToCanvas(client, loc, world.getPlane());
                 if (dot != null) {
-                    g.setColor(Art.INK);
+                    g.setColor(Theme.INK);
                     g.fillOval(dot.getX() - 4, dot.getY() - 4, 8, 8);
-                    g.setColor(Art.MINT);
+                    g.setColor(Theme.MINT);
                     g.fillOval(dot.getX() - 3, dot.getY() - 3, 6, 6);
                 }
             }
@@ -165,7 +166,7 @@ public final class Markers extends Overlay {
                 if (poly != null) {
                     g.setColor(new Color(97, 227, 197, 51));
                     g.fill(poly);
-                    g.setColor(Art.MINT);
+                    g.setColor(Theme.MINT);
                     g.draw(poly);
                 }
             }
@@ -173,17 +174,17 @@ public final class Markers extends Overlay {
             if (hull != null) {
                 g.setColor(new Color(255, 203, 114, 45));
                 g.fill(hull);
-                g.setColor(Art.GOLD);
+                g.setColor(Theme.GOLD);
                 g.draw(hull);
             }
             if (view.show.contains(Display.LABEL)) {
                 Point p = Perspective.localToCanvas(client, local, world.getPlane(), 55);
                 if (p != null) {
-                    g.setFont(Art.SMALL);
+                    g.setFont(Theme.SMALL);
                     int w = g.getFontMetrics().stringWidth(view.step.waypoint.label);
-                    g.setColor(Art.INK);
+                    g.setColor(Theme.INK);
                     g.fillRoundRect(p.getX() - w / 2 - 6, p.getY() - 15, w + 12, 21, 8, 8);
-                    g.setColor(Art.MINT);
+                    g.setColor(Theme.MINT);
                     g.drawString(view.step.waypoint.label, p.getX() - w / 2, p.getY());
                 }
             }
@@ -210,15 +211,15 @@ public final class Markers extends Overlay {
         if (a == null || b == null) return;
         Graphics2D g = (Graphics2D) graphics.create();
         try {
-            Art.prepare(g);
+            Theme.prepare(g);
             g.translate(b.getX(), b.getY());
             g.rotate(Math.atan2(b.getY() - a.getY(), b.getX() - a.getX()));
             Shape marker = scale == 1.0 ? new java.awt.geom.Ellipse2D.Float(-4, -4, 8, 8)
                 : new Polygon(new int[]{7, -6, -3, -6}, new int[]{0, 6, 0, -6}, 4);
             g.setStroke(new BasicStroke(3));
-            g.setColor(Art.INK);
+            g.setColor(Theme.INK);
             g.draw(marker);
-            g.setColor(Art.MINT);
+            g.setColor(Theme.MINT);
             g.fill(marker);
         } finally { g.dispose(); }
     }

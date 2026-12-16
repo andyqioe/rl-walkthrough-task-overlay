@@ -1,5 +1,7 @@
 package com.prifguide.render;
 
+import com.prifguide.render.ui.CardRenderer;
+import com.prifguide.render.ui.Theme;
 import com.prifguide.route.Counter;
 import com.prifguide.route.Facts;
 import com.prifguide.route.Journey;
@@ -15,7 +17,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
@@ -119,6 +123,10 @@ class GuidePanelTest {
             GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
             View first = snapshot(j, f, show);
+            GuideCard hud = GuideCard.hud();
+            GuideCard sidebar = GuideCard.sidebar();
+            BufferedImage firstHud = hud.render(first);
+            BufferedImage firstSidebar = sidebar.render(first);
             panel.showView("test", first);
             JLabel card = Stream.of(panel.getComponents()).filter(JLabel.class::isInstance)
                 .map(JLabel.class::cast).filter(c -> c.getIcon() != null).findFirst().orElseThrow();
@@ -127,11 +135,13 @@ class GuidePanelTest {
             View idle = snapshot(j, f, show);
             panel.showView("test", idle);
             assertSame(icon, card.getIcon());
-            assertTrue(idle.sameCard(first, false));
+            assertSame(firstHud, hud.render(idle));
             show.remove(Display.INSTRUCTION);
             View withoutText = snapshot(j, f, show);
-            assertFalse(withoutText.sameCard(first, false));
-            assertTrue(withoutText.sameCard(first, true));
+            BufferedImage hiddenTextHud = hud.render(withoutText);
+            assertNotSame(firstHud, hiddenTextHud);
+            assertTrue(hiddenTextHud.getHeight() < firstHud.getHeight());
+            assertSame(firstSidebar, sidebar.render(withoutText));
             click(panel, "Display");
             JButton setting = find(panel, Display.XP.label);
             j.setTarget(150);
@@ -140,7 +150,8 @@ class GuidePanelTest {
             panel.showView("test", progressed);
             assertSame(setting, find(panel, Display.XP.label));
             assertSame(icon, card.getIcon());
-            assertFalse(progressed.sameCard(withoutText, false));
+            assertNotSame(hiddenTextHud, hud.render(progressed));
+            assertNotSame(firstSidebar, sidebar.render(progressed));
             click(panel, "Route");
             assertNotSame(icon, card.getIcon());
         });
@@ -217,7 +228,7 @@ class GuidePanelTest {
             panel.showView(null, null);
             click(panel, "Route");
             paint(panel);
-            if (Boolean.getBoolean("prif.preview")) preview(route, display, v);
+            if (Boolean.getBoolean("prif.preview")) wildernessPreview(route, display, v);
         });
     }
 
@@ -366,23 +377,8 @@ class GuidePanelTest {
             assertEquals(3, shop.meters.size());
             assertTrue(new View(j, Set.of(Display.POINTS)).meters.isEmpty());
             if (Boolean.getBoolean("prif.preview")) {
-                BufferedImage image = new BufferedImage(782, 795, BufferedImage.TYPE_INT_RGB);
-                Graphics2D g = image.createGraphics();
-                Art.prepare(g);
-                g.setColor(new java.awt.Color(0x0D141A));
-                g.fillRect(0, 0, image.getWidth(), image.getHeight());
-                g.setFont(Art.SMALL);
-                g.setColor(Art.SOFT);
-                g.drawString("CHAPTER INDEX", 16, 26);
-                g.drawString("CURRENT STEP", 256, 26);
-                g.drawString("GAME OVERLAY  /  SAMPLE DATA", 498, 26);
-                g.drawImage(chapters, 16, 40, null);
-                g.drawImage(arena, 256, 40, null);
-                g.drawImage(Art.render(v, 264, false), 498, 40, null);
-                g.drawImage(Art.render(grail, 264, false), 498, 334, null);
-                g.drawImage(Art.render(shop, 264, false), 498, 558, null);
-                g.dispose();
-                writePreview(image, "chapters");
+                writePreview("chapters", "CHAPTER INDEX", chapters, "CURRENT STEP", arena,
+                    Map.of(40, v, 334, grail, 558, shop));
             }
         });
     }
@@ -390,14 +386,15 @@ class GuidePanelTest {
     @Test void everyCardFitsMeasuredWidth() {
         Facts f = TestPlayer.facts(3302, 3116);
         Journey j = new Journey();
+        GuideCard sidebar = GuideCard.sidebar();
         Stream.concat(Route.MAIN.stream(), Route.EXTRAS.stream()).forEach(s -> {
             j.select(s);
             View v = snapshot(j, f, EnumSet.allOf(Display.class));
-            BufferedImage img = Art.render(v, 213, true);
+            BufferedImage img = sidebar.render(v);
             assertTrue(img.getHeight() < 450, s.id);
             Graphics2D g = img.createGraphics();
-            for (String line : Art.wrap(g.getFontMetrics(Art.BODY), s.instruction, 191))
-                assertTrue(g.getFontMetrics(Art.BODY).stringWidth(line) <= 191, line);
+            for (String line : CardRenderer.wrap(g.getFontMetrics(Theme.BODY), s.instruction, 191))
+                assertTrue(g.getFontMetrics(Theme.BODY).stringWidth(line) <= 191, line);
             g.dispose();
         });
     }
@@ -436,38 +433,43 @@ class GuidePanelTest {
         return img;
     }
 
-    private static void preview(BufferedImage route, BufferedImage display, View v) {
-        BufferedImage img = new BufferedImage(782, 795, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = img.createGraphics();
-        Art.prepare(g);
-        g.setColor(new java.awt.Color(0x0D141A));
-        g.fillRect(0, 0, img.getWidth(), img.getHeight());
-        g.setFont(Art.SMALL);
-        g.setColor(Art.SOFT);
-        g.drawString("ROUTE", 16, 26);
-        g.drawString("DISPLAY", 256, 26);
-        g.drawString("GAME OVERLAY  /  SAMPLE DATA", 498, 26);
-        g.drawImage(route, 16, 40, null);
-        g.drawImage(display, 256, 40, null);
-        g.drawImage(Art.render(v, 264, false), 498, 40, null);
+    private static void wildernessPreview(BufferedImage route, BufferedImage display, View v) {
         Facts f = TestPlayer.facts(3354, 2835);
         f.coins = 110_000;
         f.xp.put(Skill.AGILITY, 95515);
         Journey j = new Journey();
         j.select(Route.lookup("pyramid"));
-        g.drawImage(Art.render(snapshot(j, f, v.show), 264, false), 498, 328, null);
-        f.point = new net.runelite.api.coords.WorldPoint(3090, 3520, 0);
+        View pyramid = snapshot(j, f, v.show);
+        f = TestPlayer.facts(3090, 3520);
         f.xp.put(Skill.AGILITY, 320_000);
         f.stored = 3_605_000;
         f.coins = 1_240;
         f.bag = true;
         j.select(Route.lookup("bag"));
-        g.drawImage(Art.render(snapshot(j, f, v.show), 264, false), 498, 548, null);
-        g.dispose();
-        writePreview(img, "preview");
+        View bag = snapshot(j, f, v.show);
+        writePreview("preview", "ROUTE", route, "DISPLAY", display, Map.of(40, v, 328, pyramid, 548, bag));
     }
 
-    private static void writePreview(BufferedImage img, String name) {
+    private static void writePreview(String name, String leftTitle, BufferedImage left,
+                                     String rightTitle, BufferedImage right, Map<Integer, View> samples) {
+        BufferedImage img = new BufferedImage(782, 795, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            Theme.prepare(g);
+            g.setColor(new java.awt.Color(0x0D141A));
+            g.fillRect(0, 0, img.getWidth(), img.getHeight());
+            g.setFont(Theme.SMALL);
+            g.setColor(Theme.SOFT);
+            g.drawString(leftTitle, 16, 26);
+            g.drawString(rightTitle, 256, 26);
+            g.drawString("GAME OVERLAY  /  SAMPLE DATA", 498, 26);
+            g.drawImage(left, 16, 40, null);
+            g.drawImage(right, 256, 40, null);
+            GuideCard hud = GuideCard.hud();
+            new TreeMap<>(samples).forEach((y, view) -> g.drawImage(hud.render(view), 498, y, null));
+        } finally {
+            g.dispose();
+        }
         try {
             ImageIO.write(img, "png", new File("target/" + name + ".png"));
         } catch (IOException e) { throw new UncheckedIOException(e); }

@@ -9,8 +9,8 @@ import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
 public final class GuideOverlay extends Overlay {
+    private final GuideCard renderer = GuideCard.hud();
     private volatile BufferedImage card;
-    private View rendered;
 
     public GuideOverlay(Plugin plugin) {
         super(plugin);
@@ -19,13 +19,7 @@ public final class GuideOverlay extends Overlay {
     }
 
     public void update(View v) {
-        if (v == null || !v.show.contains(Display.HUD)) {
-            rendered = null;
-            card = null;
-        } else if (!v.sameCard(rendered, false)) {
-            card = Art.render(v, 264, false);
-            rendered = v;
-        }
+        card = renderer.render(v);
     }
 
     @Override public Dimension render(Graphics2D g) {

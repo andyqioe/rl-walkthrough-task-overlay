@@ -13,10 +13,10 @@ import java.util.function.Consumer;
 import javax.swing.*;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.util.LinkBrowser;
-import static com.prifguide.render.Art.*;
+import static com.prifguide.render.ui.Theme.*;
 
 public final class GuidePanel extends PluginPanel {
-    private static final int WIDTH = 213;
+    private static final int WIDTH = GuideCard.SIDEBAR_WIDTH;
     private static final String[] TABS = {"Route", "Extras", "Display"};
     private static final Icon EMPTY = checkboxIcon(false), FINISHED = checkboxIcon(true);
     private final BiConsumer<String, Consumer<Journey>> edit;
@@ -26,7 +26,10 @@ public final class GuidePanel extends PluginPanel {
     private int tab;
     private boolean active, chaptersOpen;
     private String displayedProfile;
-    private View view, rendered;
+    private final GuideCard renderer = GuideCard.sidebar();
+    private ImageIcon icon;
+    private View view;
+    private int stored = -1, coins = -1;
 
     public GuidePanel(Set<Display> initial, BiConsumer<String, Consumer<Journey>> edit, Consumer<Set<Display>> visibility) {
         this.edit = edit;
@@ -76,10 +79,16 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void updateCard() {
-        if (!view.sameCard(rendered, true)) card.setIcon(new ImageIcon(Art.render(view, WIDTH, true)));
-        if (rendered == null || rendered.facts.stored != view.facts.stored || rendered.facts.coins != view.facts.coins)
-            purse.setText("LMS   " + View.number(view.facts.stored) + "    •    Cash  " + View.number(view.facts.coins));
-        rendered = view;
+        Image image = renderer.render(view);
+        if (icon == null || image != icon.getImage()) {
+            icon = image == null ? null : new ImageIcon(image);
+            card.setIcon(icon);
+        }
+        if (view != null && (stored != view.facts.stored || coins != view.facts.coins)) {
+            stored = view.facts.stored;
+            coins = view.facts.coins;
+            purse.setText("LMS   " + View.number(stored) + "    •    Cash  " + View.number(coins));
+        }
     }
 
     private void top() {
@@ -106,8 +115,7 @@ public final class GuidePanel extends PluginPanel {
         if (tab == 2) {
             settings();
         } else if (view == null) {
-            rendered = null;
-            card.setIcon(null);
+            updateCard();
             add(caption("Log in to load your checklist", SOFT));
             if (show.contains(Display.LINKS)) link("Walkthrough on OSRS Wiki", Route.GUIDE);
         } else if (chaptersOpen) {
