@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 
 public enum Display {
     HUD("Guidance overlay"), INSTRUCTION("HUD instructions"), XP("Skill progress"), GP("Coin progress"),
+    POINTS("Arena points"), COUNTS("Item and combat goals"),
     TRIP("Laps and tickets"), SUPPLIES("Food and gear"), RISK("PvP reminders"),
     BEARING("Destination and distance"), PATH("Walking path"), TILE("Target tile"),
     HIGHLIGHT("Objects and NPCs"), LABEL("Scene label"), MINIMAP("Minimap pointer"),

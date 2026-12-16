@@ -77,9 +77,10 @@ public final class Markers extends Overlay {
         }
         boolean highlight = v.show.contains(Display.HIGHLIGHT) && (waypoint.hasNpcs() || !waypoint.objects.isEmpty())
             && target.distanceTo(v.facts.point) < 60;
-        if ((!highlight && !v.show.contains(Display.PATH)) || !active()) return;
+        boolean walk = !waypoint.offshore && v.show.contains(Display.PATH);
+        if ((!highlight && !walk) || !active()) return;
         WorldView world = client.getTopLevelWorldView();
-        if (v.show.contains(Display.PATH)) {
+        if (walk) {
             trail = pathDots(pathfinder.find(world, v.facts.point, target), target, v.show.contains(Display.TILE));
         }
         if (!highlight) return;

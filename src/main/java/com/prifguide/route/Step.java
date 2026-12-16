@@ -1,6 +1,7 @@
 package com.prifguide.route;
 
 import com.prifguide.data.Waypoint;
+import java.util.List;
 import java.util.Objects;
 import net.runelite.api.Experience;
 import net.runelite.api.Skill;
@@ -11,14 +12,31 @@ public final class Step {
     public final Section group;
     public final Waypoint waypoint;
     public final Goal goal;
+    public final List<Counter> counters;
 
     private Step(String id, Section group, String title, String instruction, Waypoint waypoint, Goal goal) {
+        this(id, group, title, instruction, waypoint, goal, List.of());
+    }
+
+    private Step(String id, Section group, String title, String instruction, Waypoint waypoint, Goal goal,
+                 List<Counter> counters) {
         this.id = id;
         this.group = group;
         this.title = title;
         this.instruction = instruction;
         this.waypoint = waypoint;
         this.goal = goal;
+        this.counters = counters;
+    }
+
+    Step tracking(Counter... targets) {
+        return new Step(id, group, title, instruction, waypoint, goal, List.of(targets));
+    }
+
+    Step withoutWaypoint() { return redirect(title, instruction, null); }
+
+    Step redirect(String heading, String text, Waypoint destination) {
+        return new Step(id, group, heading, text, destination, goal, counters);
     }
 
     static Step note(String id, Section group, String title, String instruction) {

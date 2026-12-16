@@ -1,7 +1,10 @@
 package com.prifguide;
 
 import com.prifguide.data.RouteSites;
+import com.prifguide.route.Counter;
 import com.prifguide.route.Facts;
+import com.prifguide.route.Step;
+import java.util.regex.Pattern;
 import net.runelite.api.Client;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.Skill;
@@ -9,10 +12,46 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.util.Text;
 
 /** Read live client objects once on the client thread and copy only the values the guide needs. */
 final class RuneLiteReader {
+    private static final Pattern POINTS = Pattern.compile("[0-9]{1,5}");
+
     private RuneLiteReader() {}
+
+    static void readCounters(Client client, ItemContainer inv, Step selected, Facts f) {
+        boolean arena = false;
+        for (Counter counter : selected.counters) {
+            switch (counter.kind) {
+                case ITEM:
+                    f.readings.put(counter, inv.count(counter.item));
+                    break;
+                case COMBAT:
+                    f.readings.put(counter, client.getLocalPlayer().getCombatLevel());
+                    break;
+                case POINTS:
+                    arena = true;
+                    Widget room = client.getWidget(counter.room.roomWidget);
+                    boolean inside = room != null && !room.isHidden();
+                    f.insideRoom |= inside;
+                    Widget points = inside ? room : client.getWidget(counter.room.lobbyWidget);
+                    if (points != null && !points.isHidden()) {
+                        Integer value = pointValue(points.getText());
+                        if (value != null) f.readings.put(counter, value);
+                    }
+                    break;
+            }
+        }
+        if (arena) f.peaches = client.getVarbitValue(VarbitID.MAGICTRAINING_BONESPEACHES) != 0;
+    }
+
+    static Integer pointValue(String text) {
+        if (text == null) return null;
+        String number = Text.removeTags(text).replace(",", "").trim();
+        return POINTS.matcher(number).matches() ? Integer.valueOf(number) : null;
+    }
 
     @SuppressWarnings("deprecation") // Exclude the OVERALL sentinel on clients that still expose it.
     static Facts read(Client client, WorldPoint point, ItemContainer inv) {

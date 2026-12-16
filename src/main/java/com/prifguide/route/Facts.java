@@ -14,6 +14,8 @@ public final class Facts {
 
     public final Map<Skill, Integer> xp = new EnumMap<>(Skill.class);
     public final Map<String, Boolean> kit = new LinkedHashMap<>();
+    public final Map<Counter, Integer> readings = new LinkedHashMap<>();
+    public boolean peaches, insideRoom;
     public WorldPoint point, arenaHint;
     public int coins, stored, tops, food, blighted, restores, tickets, streak;
     public boolean wild, paid, available, open, bag, knife, noted;

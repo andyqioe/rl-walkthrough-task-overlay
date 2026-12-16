@@ -9,10 +9,16 @@ import net.runelite.api.coords.WorldPoint;
 public final class Waypoint {
     public final String label;
     public final WorldPoint tile;
+    public final boolean offshore;
     public final List<Integer> objects;
     private final int[] npcs;
 
     private Waypoint(String label, WorldPoint tile, List<Integer> objects, int[] npcs) {
+        this(label, tile, objects, npcs, false);
+    }
+
+    private Waypoint(String label, WorldPoint tile, List<Integer> objects, int[] npcs, boolean offshore) {
+        this.offshore = offshore;
         this.label = Objects.requireNonNull(label);
         this.tile = Objects.requireNonNull(tile);
         if (label.isBlank() || tile.getPlane() < 0 || tile.getPlane() > 3)
@@ -41,9 +47,14 @@ public final class Waypoint {
         return new Waypoint(label, new WorldPoint(x, y, plane), List.of(), ids.clone());
     }
 
+    /** A search area for a boat. Never draw a walking path across water. */
+    public static Waypoint sea(String label, int x, int y, int... npcs) {
+        return new Waypoint(label, new WorldPoint(x, y, 0), List.of(), npcs.clone(), true);
+    }
+
     public Waypoint onPlane(int plane) {
         return tile.getPlane() == plane ? this :
-            new Waypoint(label, new WorldPoint(tile.getX(), tile.getY(), plane), objects, npcs);
+            new Waypoint(label, new WorldPoint(tile.getX(), tile.getY(), plane), objects, npcs, offshore);
     }
 
     public boolean hasNpcs() { return npcs.length > 0; }

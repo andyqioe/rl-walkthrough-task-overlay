@@ -1,5 +1,6 @@
 package com.prifguide.render;
 
+import com.prifguide.route.Counter;
 import com.prifguide.route.Facts;
 import com.prifguide.route.Journey;
 import com.prifguide.route.Section;
@@ -36,15 +37,15 @@ public final class View {
         goldMillions = j.goldMillions();
         later = j.later();
         boolean pyramid = "pyramid".equals(step.id);
-        boolean main = !selected.group.optional;
+        boolean wilderness = !selected.group.optional && selected.group.chapter() == Section.PREP;
         boolean course = "laps".equals(selected.id) || "return".equals(selected.id);
         if (show.contains(Display.XP)) {
             if (step.goal != null) skill(step.goal.skill, step.goal.level);
-            else if (main) skill(Skill.AGILITY, 70);
+            else if (wilderness) skill(Skill.AGILITY, 70);
             if (step.group == Section.HP && (step.goal == null || step.goal.skill != Skill.HITPOINTS))
                 skill(Skill.HITPOINTS, 36);
         }
-        if (show.contains(Display.GP) && (main || "alternative".equals(step.id))) {
+        if (show.contains(Display.GP) && (wilderness || "alternative".equals(step.id))) {
             boolean fee = "food".equals(step.id) || "travel".equals(step.id);
             long gp = pyramid || fee ? f.coins : f.total();
             long goal = pyramid ? Facts.PYRAMID_CASH : fee ? Facts.ENTRY_FEE : goldMillions * 1_000_000L;
@@ -57,8 +58,17 @@ public final class View {
         if (show.contains(Display.SUPPLIES) && "food".equals(selected.id) && !later) {
             meters.add(new Meter(Display.SUPPLIES, "Karambwans", f.food + " / 24", f.food, 24));
         }
+        for (Counter counter : selected.counters) {
+            Display type = counter.kind == Counter.Kind.POINTS ? Display.POINTS : Display.COUNTS;
+            if (!show.contains(type)) continue;
+            int target = counter.target(f);
+            Integer current = f.readings.get(counter);
+            if (target == 0) meters.add(new Meter(type, counter.label, "Unlocked", 1, 1));
+            else meters.add(new Meter(type, counter.label, (current == null ? "—" : number(current))
+                + " / " + number(target), current == null ? 0 : current, target));
+        }
         warning = !show.contains(Display.RISK) ? null :
-            "bag".equals(selected.id) ? "Public drops  •  Risk of item loss" :
+            ("bag".equals(selected.id) || "mtaUnpack".equals(selected.id)) ? "Public drops  •  Risk of item loss" :
             f.wild ? "PvP  •  Leave early if needed" :
             "travel".equals(selected.id) ? "Deep Wilderness  •  Items at risk" : null;
         bearing = bearing();
