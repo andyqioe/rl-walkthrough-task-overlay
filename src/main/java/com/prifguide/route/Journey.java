@@ -1,19 +1,24 @@
 package com.prifguide.route;
 
 import com.prifguide.data.CourseSites;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import net.runelite.api.Quest;
 import net.runelite.api.Skill;
 
 /** Checklist and trip state are scoped to one RuneScape profile. */
 public final class Journey {
-    private static final Set<String> TRACKED = Set.of("pyramid", "travel", "laps", "goal");
+    private static final Set<String> MILESTONES = Set.of("pyramid", "travel", "laps", "goal");
     private static final Set<String> TRIP = Set.of("kit", "food", "travel", "laps", "return", "bag", "sell", "store");
     private Step selected = Route.MAIN.get(0);
     private final Set<String> done = new LinkedHashSet<>();
     // For tracked steps, absence from done can mean either "not reached yet" or "explicitly unmarked".
     private final Set<String> manual = new LinkedHashSet<>();
+    private final List<String> pendingQuests = new ArrayList<>();
+    private int nextQuest;
     private final Course course = new Course();
     private Facts latest;
     private int laps;
@@ -56,7 +61,34 @@ public final class Journey {
         if (latest.goalMet()) reached("goal");
     }
 
-    public void select(Step step) { selected = step; }
+    public void select(Step step) {
+        selected = step;
+        watchQuest(step);
+    }
+
+    private void watchQuest(Step step) {
+        if (step.checkOnQuestFinish && !done.contains(step.id) && !manual.contains(step.id)
+            && !pendingQuests.contains(step.id)) pendingQuests.add(step.id);
+    }
+
+    /** Bound script calls to the current quest and at most one previously selected quest per tick. */
+    public void checkQuests(Predicate<Quest> finished) {
+        if (pendingQuests.isEmpty()) return;
+        Quest current = pendingQuests.contains(selected.id) ? selected.quest : null;
+        if (current != null && finished.test(current)) completeQuest(current);
+        if (pendingQuests.isEmpty()) return;
+        if (nextQuest >= pendingQuests.size()) nextQuest = 0;
+        Quest other = Route.lookup(pendingQuests.get(nextQuest++)).quest;
+        if (other != current && finished.test(other)) completeQuest(other);
+    }
+
+    public void completeQuest(Quest quest) {
+        pendingQuests.removeIf(id -> {
+            if (Route.lookup(id).quest != quest) return false;
+            reached(id);
+            return true;
+        });
+    }
 
     public void setGoldMillions(int millions) {
         if (millions == 10 || millions == 15 || millions == 20) goldMillions = millions;
@@ -73,8 +105,13 @@ public final class Journey {
 
     public boolean isManual(Step step) { return manual.contains(step.id); }
 
+    private static boolean tracked(Step step) {
+        return step.checkOnQuestFinish || MILESTONES.contains(step.id);
+    }
+
     public void setFinished(Step step, boolean finished) {
-        if (TRACKED.contains(step.id)) manual.add(step.id);
+        if (tracked(step)) manual.add(step.id);
+        pendingQuests.remove(step.id);
         if (finished) done.add(step.id);
         else done.remove(step.id);
     }
@@ -82,13 +119,14 @@ public final class Journey {
     public void resumeTracking(Step step) {
         if (!manual.remove(step.id)) return;
         done.remove(step.id);
+        watchQuest(step);
         updateMilestones();
     }
 
     public void move(int delta) {
         List<Step> list = Route.stepsFor(selected);
         int next = list.indexOf(selected) + delta;
-        if (next >= 0 && next < list.size()) selected = list.get(next);
+        if (next >= 0 && next < list.size()) select(list.get(next));
     }
 
     public void adjust(int change) {
@@ -125,15 +163,16 @@ public final class Journey {
 
     public String encode() {
         return selected.id + "|" + target + "|" + laps + "|" + later + "|" + String.join(",", done)
-            + "|" + goldMillions + "|" + String.join(",", manual);
+            + "|" + goldMillions + "|" + String.join(",", manual)
+            + (pendingQuests.isEmpty() ? "" : "|" + String.join(",", pendingQuests));
     }
 
     public static Journey load(String value) {
         Journey j = new Journey();
         if (value == null) return j;
         String[] fields = value.split("\\|", -1);
-        // Older profiles predate the stretch target (field 6) and manual overrides (field 7).
-        if (fields.length < 5 || fields.length > 7) return j;
+        // Fields 6–8 add the stretch target, manual overrides and pending quest tasks.
+        if (fields.length < 5 || fields.length > 8) return j;
         try {
             int target = Integer.parseInt(fields[1]);
             int laps = Integer.parseInt(fields[2]);
@@ -146,11 +185,15 @@ public final class Journey {
             for (String id : fields[4].split(",")) {
                 if (Route.lookup(id).id.equals(id)) j.done.add(id);
             }
-            if (fields.length == 7) {
+            if (fields.length >= 7) {
                 for (String id : fields[6].split(",")) {
-                    if (TRACKED.contains(id)) j.manual.add(id);
+                    if (tracked(Route.lookup(id))) j.manual.add(id);
                 }
             }
+            if (fields.length == 8) {
+                for (String id : fields[7].split(",")) j.watchQuest(Route.lookup(id));
+            }
+            j.watchQuest(j.selected);
             return j;
         } catch (NumberFormatException ex) {
             return j;
