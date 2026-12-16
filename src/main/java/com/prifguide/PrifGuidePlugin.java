@@ -213,9 +213,9 @@ public final class PrifGuidePlugin extends Plugin {
                 checkedQuest = null;
             }
             Facts facts = RuneLiteReader.read(client, local.getWorldLocation(), inv);
-            RuneLiteReader.readCounters(client, inv, progress.journey.selected(), facts);
             progress.journey.observe(facts);
             progress.journey.checkQuests(this::finished);
+            RuneLiteReader.readCounters(client, inv, progress.journey.selected(), facts);
             progress.save();
             render();
         }
@@ -230,10 +230,7 @@ public final class PrifGuidePlugin extends Plugin {
         }
 
         private void startQuest(Quest quest, boolean allowSwitch) {
-            if (finished(quest)) {
-                progress.journey.completeQuest(quest);
-                return;
-            }
+            if (progress.journey.checkQuest(quest, this::finished)) return;
             if (questHelper == null) return;
             try {
                 if (!QuestHelperBridge.start(questHelper, quest, allowSwitch))
