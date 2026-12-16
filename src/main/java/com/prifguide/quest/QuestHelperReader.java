@@ -1,0 +1,104 @@
+package com.prifguide.quest;
+
+import com.prifguide.data.Waypoint;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.StringJoiner;
+import java.util.regex.Pattern;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.util.Text;
+
+/** Read public getters across the Plugin Hub class loader without linking or bundling Quest Helper. */
+public final class QuestHelperReader {
+    public static final String PLUGIN = "com.questhelper.QuestHelperPlugin";
+    private static final Set<String> GETTERS = Set.of("getSelectedQuest", "getCurrentStep", "getActiveStep",
+        "getDisplayedQuestName", "getOverlayText", "getText", "getWorldTooltipText",
+        "getDefinedPoint", "getWorldPoint", "isInCutscene", "isAllowInCutscene");
+    private static final Pattern BREAKS = Pattern.compile("(?i)<br\\s*/?>");
+    private static final Pattern SPACES = Pattern.compile("[\\s\\u00a0]+");
+
+    // ClassValue lets RuneLite release an old plugin loader after an update. Resolve overrides
+    // on a public base type when a quest supplies a package-private or anonymous subclass.
+    private static final ClassValue<Map<String, Method>> API = new ClassValue<>() {
+        @Override protected Map<String, Method> computeValue(Class<?> type) {
+            Map<String, Method> methods = new HashMap<>();
+            for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+                if (!Modifier.isPublic(c.getModifiers())) continue;
+                for (Method method : c.getMethods()) {
+                    if (method.getParameterCount() == 0 && GETTERS.contains(method.getName())
+                        && !Modifier.isStatic(method.getModifiers())
+                        && Modifier.isPublic(method.getDeclaringClass().getModifiers()))
+                        methods.putIfAbsent(method.getName(), method);
+                }
+            }
+            return Map.copyOf(methods);
+        }
+    };
+
+    private QuestHelperReader() {}
+
+    public static QuestGuidance read(Object plugin) throws ReflectiveOperationException {
+        Object quest = call(plugin, "getSelectedQuest");
+        if (quest == null) return null;
+        Object root = call(quest, "getCurrentStep");
+        if (root == null) return null;
+        Object step = call(root, "getActiveStep");
+        if (step == null) return null;
+
+        String name = clean(call(quest, "getDisplayedQuestName"));
+        if (name.isEmpty()) name = "Active quest";
+        String instruction = instruction(step);
+        // A conditional step can add context above the active instruction.
+        if (root != step) {
+            String context = lines(call(root, "getText"));
+            if (instruction.isEmpty()) instruction = context;
+            else if (!context.isEmpty() && !instruction.startsWith(context)) instruction = context + " " + instruction;
+        }
+        if (instruction.isEmpty()) instruction = "See Quest Helper for this step.";
+        boolean cutscene = Boolean.TRUE.equals(call(plugin, "isInCutscene"))
+            && !Boolean.TRUE.equals(call(step, "isAllowInCutscene"));
+        return new QuestGuidance(name, instruction, cutscene ? null : target(step, name));
+    }
+
+    private static Waypoint target(Object step, String name) throws ReflectiveOperationException {
+        Object point = call(step, "getDefinedPoint");
+        Object tile = call(point == null ? step : point, "getWorldPoint");
+        if (!(tile instanceof WorldPoint)) return null;
+        WorldPoint world = (WorldPoint) tile;
+        if (world.getX() <= 0 || world.getY() <= 0 || world.getX() >= 16384 || world.getY() >= 16384
+            || world.getPlane() < 0 || world.getPlane() > 3) return null;
+        String tooltip = clean(call(step, "getWorldTooltipText"));
+        String label = !tooltip.isEmpty() && tooltip.length() <= 32 ? tooltip : name;
+        return Waypoint.at(label.length() > 36 ? "Quest target" : label, world);
+    }
+
+    private static String instruction(Object step) throws ReflectiveOperationException {
+        String overlay = lines(call(step, "getOverlayText"));
+        return overlay.isEmpty() ? lines(call(step, "getText")) : overlay;
+    }
+
+    private static String lines(Object value) {
+        if (!(value instanceof Iterable<?>)) return clean(value);
+        StringJoiner text = new StringJoiner(" ");
+        for (Object line : (Iterable<?>) value) {
+            String part = clean(line);
+            if (!part.isEmpty()) text.add(part);
+        }
+        return text.toString();
+    }
+
+    private static String clean(Object value) {
+        if (!(value instanceof String)) return "";
+        String text = Text.removeTags(BREAKS.matcher((String) value).replaceAll(" "));
+        return SPACES.matcher(text).replaceAll(" ").trim();
+    }
+
+    private static Object call(Object source, String name) throws ReflectiveOperationException {
+        if (source == null) return null;
+        Method method = API.get(source.getClass()).get(name);
+        return method == null ? null : method.invoke(source);
+    }
+}
