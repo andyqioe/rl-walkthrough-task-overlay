@@ -5,10 +5,12 @@ import com.prifguide.data.PyramidSites;
 import com.prifguide.data.Waypoint;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.runelite.api.Quest;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import static com.prifguide.data.RouteSites.*;
@@ -57,6 +59,7 @@ public final class Route {
     public static final Map<Section, List<Step>> CHAPTERS = chapters();
     public static final List<Step> EXTRAS = Detours.ALL;
     private static final Map<String, Step> BY_ID = index();
+    static final Map<Quest, List<String>> QUEST_TASKS = questTasks();
 
     private static List<Step> mainRoute() {
         List<Step> steps = new ArrayList<>(WILDERNESS);
@@ -83,6 +86,19 @@ public final class Route {
             }
         }
         return Map.copyOf(byId);
+    }
+
+    /** Only tasks whose full objective is verified by the game's quest status. */
+    private static Map<Quest, List<String>> questTasks() {
+        Map<Quest, List<String>> tasks = new EnumMap<>(Quest.class);
+        for (List<Step> route : List.of(MAIN, EXTRAS)) {
+            for (Step step : route) {
+                if (step.checkOnQuestFinish)
+                    tasks.computeIfAbsent(step.quest, ignored -> new ArrayList<>()).add(step.id);
+            }
+        }
+        tasks.replaceAll((quest, ids) -> List.copyOf(ids));
+        return Collections.unmodifiableMap(tasks);
     }
 
     public static Step lookup(String id) { return BY_ID.getOrDefault(id, MAIN.get(0)); }

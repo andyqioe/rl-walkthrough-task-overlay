@@ -1,7 +1,9 @@
 package com.prifguide.route;
 
 import com.prifguide.data.CourseSites;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,6 +13,7 @@ import net.runelite.api.Skill;
 
 /** Checklist and trip state are scoped to one RuneScape profile. */
 public final class Journey {
+    private static final int LOGIN_BATCH = 32;
     private static final Set<String> MILESTONES = Set.of("pyramid", "travel", "laps", "goal");
     private static final Set<String> TRIP = Set.of("kit", "food", "travel", "laps", "return", "bag", "sell", "store");
     private Step selected = Route.MAIN.get(0);
@@ -18,6 +21,7 @@ public final class Journey {
     // For tracked steps, absence from done can mean either "not reached yet" or "explicitly unmarked".
     private final Set<String> manual = new LinkedHashSet<>();
     private final List<String> pendingQuests = new ArrayList<>();
+    private final Deque<Quest> loginQuests = new ArrayDeque<>();
     private int nextQuest;
     private final Course course = new Course();
     private Facts latest;
@@ -71,23 +75,43 @@ public final class Journey {
             && !pendingQuests.contains(step.id)) pendingQuests.add(step.id);
     }
 
-    /** Bound script calls to the current quest and at most one previously selected quest per tick. */
+    /** A fresh scan belongs to this login only. Never save the scan as player selections. */
+    public void beginQuestSync() {
+        loginQuests.clear();
+        Route.QUEST_TASKS.forEach((quest, ids) -> {
+            if (ids.stream().anyMatch(id -> !done.contains(id) && !manual.contains(id))) loginQuests.add(quest);
+        });
+    }
+
+    /** Keep live checks responsive while spreading the login script calls over several ticks. */
     public void checkQuests(Predicate<Quest> finished) {
+        checkPending(finished);
+        for (int i = 0; i < LOGIN_BATCH && !loginQuests.isEmpty(); i++)
+            checkQuest(loginQuests.getFirst(), finished);
+    }
+
+    private void checkPending(Predicate<Quest> finished) {
         if (pendingQuests.isEmpty()) return;
         Quest current = pendingQuests.contains(selected.id) ? selected.quest : null;
-        if (current != null && finished.test(current)) completeQuest(current);
+        if (current != null) checkQuest(current, finished);
         if (pendingQuests.isEmpty()) return;
         if (nextQuest >= pendingQuests.size()) nextQuest = 0;
         Quest other = Route.lookup(pendingQuests.get(nextQuest++)).quest;
-        if (other != current && finished.test(other)) completeQuest(other);
+        if (other != current) checkQuest(other, finished);
+    }
+
+    private void checkQuest(Quest quest, Predicate<Quest> finished) {
+        if (finished.test(quest)) completeQuest(quest);
+        else loginQuests.remove(quest);
     }
 
     public void completeQuest(Quest quest) {
-        pendingQuests.removeIf(id -> {
-            if (Route.lookup(id).quest != quest) return false;
-            reached(id);
-            return true;
-        });
+        // A live read also satisfies an outstanding login check for the same quest.
+        boolean syncing = loginQuests.remove(quest);
+        for (String id : Route.QUEST_TASKS.getOrDefault(quest, List.of())) {
+            boolean pending = pendingQuests.remove(id);
+            if (syncing || pending) reached(id);
+        }
     }
 
     public void setGoldMillions(int millions) {
