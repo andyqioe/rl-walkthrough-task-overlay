@@ -36,15 +36,18 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 | [Map data](src/main/java/com/prifguide/data) | Each activity has a catalogue of named tiles. A [waypoint](src/main/java/com/prifguide/data/Waypoint.java) has a plane and optional object or NPC IDs. |
 | [Route rules](src/main/java/com/prifguide/route) | [Step](src/main/java/com/prifguide/route/Step.java) defines notes, visits and skill targets with optional [counters](src/main/java/com/prifguide/route/Counter.java). [Route](src/main/java/com/prifguide/route/Route.java) selects the current instruction. [Journey](src/main/java/com/prifguide/route/Journey.java) tracks checks and trip progress. |
 | [RuneLite integration](src/main/java/com/prifguide/PrifGuidePlugin.java) | [RuneLiteReader](src/main/java/com/prifguide/RuneLiteReader.java) reads game values once per tick. [CharacterProgress](src/main/java/com/prifguide/CharacterProgress.java) saves changes under the character key. |
-| [Rendering](src/main/java/com/prifguide/render) | A shared view supplies the sidebar, HUD, scene markers and both maps. Swing sends edits to the client thread with the displayed character key. |
+| [Guide display](src/main/java/com/prifguide/render) | `View` calculates progress and visibility. [GuideCard](src/main/java/com/prifguide/render/GuideCard.java) arranges text and meters for both the HUD and sidebar. RuneLite adapters handle map projections and character edits. |
+| [Reusable UI](src/main/java/com/prifguide/render/ui) | `CardRenderer` measures, draws and caches immutable rows. `Controls` builds Swing controls. `Theme` supplies fonts, colors and highlights. This package depends only on the JDK. |
 
 To add a task, choose a permanent ID, put its destination in the relevant sites file, then add a `Step.note`, `Step.visit` or `Step.train` entry to the main route or [optional tasks](src/main/java/com/prifguide/route/Detours.java). A training step can also specify a destination. Add `tracking` for item, arena or combat targets. Register new chapters in [Section](src/main/java/com/prifguide/route/Section.java) and `Route.mainRoute()`. Keep the ID when editing the wording or moving a pin. Add [route tests](src/test/java/com/prifguide/route) for the location, required level and any change of direction.
+
+To change both cards, edit the row order in `GuideCard` or the drawing in `CardRenderer`. Each surface owns its last rendered image. Hiding HUD instructions leaves the sidebar text visible. The UI package takes display values and callbacks, so adding a chapter requires no new renderer.
 
 ## Build and verification
 
 The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build passed 100 tests, including checking and reopening every sidebar item. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+A clean build passed 105 tests, including image reuse, visibility changes and checking and reopening every sidebar item. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
 
 ### Repeat the map checks
 
