@@ -61,6 +61,7 @@ public final class Route {
     private static List<Step> mainRoute() {
         List<Step> steps = new ArrayList<>(WILDERNESS);
         steps.addAll(Mta.ALL);
+        steps.addAll(Skilling.ALL);
         return List.copyOf(steps);
     }
 
