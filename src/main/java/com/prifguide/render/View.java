@@ -25,7 +25,7 @@ import static com.prifguide.render.ui.Theme.*;
 public final class View {
     final Facts facts;
     final Step selected, step;
-    final boolean followingQuest;
+    final boolean followingQuest, questPaused;
     final String title, instruction;
     final Waypoint waypoint;
     final WorldPoint sceneTarget;
@@ -46,6 +46,10 @@ public final class View {
     }
 
     public View(Journey j, DisplaySettings settings, QuestGuidance quest, WorldView world) {
+        this(j, settings, quest, world, false);
+    }
+
+    public View(Journey j, DisplaySettings settings, QuestGuidance quest, WorldView world, boolean pause) {
         Facts f = j.facts();
         this.facts = f;
         this.selected = j.selected();
@@ -58,7 +62,9 @@ public final class View {
         target = j.target();
         goldMillions = j.goldMillions();
         later = j.later();
-        followingQuest = quest != null && show.contains(Display.QUEST_HELPER);
+        boolean hasQuest = quest != null && show.contains(Display.QUEST_HELPER);
+        questPaused = hasQuest && pause;
+        followingQuest = hasQuest && !pause;
         title = followingQuest ? quest.name : step.title;
         instruction = followingQuest ? quest.instruction : step.instruction;
         waypoint = followingQuest ? quest.waypoint : step.waypoint;

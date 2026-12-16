@@ -10,6 +10,7 @@ import com.prifguide.route.Step;
 import java.awt.*;
 import java.util.Locale;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.*;
 import net.runelite.client.ui.PluginPanel;
@@ -28,6 +29,7 @@ public final class GuidePanel extends PluginPanel {
     private static final String[] TABS = {"Route", "Extras", "Display"};
     private final Editor edit;
     private final Consumer<DisplaySettings> saveDisplay;
+    private final BiConsumer<String, String> pauseQuest;
     private DisplaySettings display;
     private Controls widgets;
     private GlassTheme theme;
@@ -41,9 +43,15 @@ public final class GuidePanel extends PluginPanel {
     private View view;
     private int stored = -1, coins = -1;
 
-    public GuidePanel(DisplaySettings initial, Editor edit, Consumer<DisplaySettings> saveDisplay) {
+    GuidePanel(DisplaySettings initial, Editor edit, Consumer<DisplaySettings> saveDisplay) {
+        this(initial, edit, saveDisplay, (key, name) -> {});
+    }
+
+    public GuidePanel(DisplaySettings initial, Editor edit, Consumer<DisplaySettings> saveDisplay,
+                      BiConsumer<String, String> pauseQuest) {
         this.edit = edit;
         this.saveDisplay = saveDisplay;
+        this.pauseQuest = pauseQuest;
         display = initial;
         setBorder(BorderFactory.createEmptyBorder(4, 6, 8, 6));
         applyTheme(initial.style.theme);
@@ -103,7 +111,8 @@ public final class GuidePanel extends PluginPanel {
         view = next;
         if (!active || tab == 2 || previous == next) return;
         boolean changedStep = previous != null && next != null
-            && (next.selected != previous.selected || next.followingQuest != previous.followingQuest);
+            && (next.selected != previous.selected || next.followingQuest != previous.followingQuest
+                || next.questPaused != previous.questPaused);
         if (previous == null || next == null || changedStep || next.manual != previous.manual
             || !next.done.equals(previous.done) || next.target != previous.target
             || next.goldMillions != previous.goldMillions || next.later != previous.later
@@ -176,11 +185,11 @@ public final class GuidePanel extends PluginPanel {
             updateCard();
             if (view.followingQuest) {
                 add(card);
-                JButton resume = widgets.button("Use walkthrough", false, () -> {
-                    if (display.visible.contains(Display.QUEST_HELPER)) changeDisplay(display.toggle(Display.QUEST_HELPER));
-                });
-                resume.setToolTipText("Turn off Follow Quest Helper and return to " + selected.title);
-                add(resume);
+                JButton pause = widgets.button("Use walkthrough", false, () -> pauseQuest.accept(displayedProfile, view.title));
+                pause.setToolTipText("Pause following this quest and return to " + selected.title);
+                add(pause);
+            } else if (view.questPaused) {
+                add(widgets.button("Resume Quest Helper", true, () -> pauseQuest.accept(displayedProfile, null)));
             }
             if (tab == 0) {
                 String chapter = view.followingQuest ? selected.group.chapterTitle() : "Chapters";

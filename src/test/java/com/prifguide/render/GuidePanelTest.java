@@ -65,12 +65,17 @@ class GuidePanelTest {
         });
     }
 
-    @Test void questModeProtectsTheWalkthroughActionAndCanBeDisabledFromTheSidebar() throws Exception {
+    @Test void switchingToWalkthroughPausesOnlyTheCurrentHelperAndKeepsTheDisplayPreference() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = TestPlayer.arenaJourney();
             String before = j.encode();
             AtomicReference<DisplaySettings> settings = new AtomicReference<>(DisplaySettings.DEFAULT);
-            GuidePanel panel = new GuidePanel(settings.get(), (key, action, selecting) -> fail("Unexpected edit"), settings::set);
+            AtomicReference<String> paused = new AtomicReference<>();
+            GuidePanel panel = new GuidePanel(settings.get(), (key, action, selecting) -> fail("Unexpected edit"),
+                settings::set, (key, name) -> {
+                    assertEquals("player", key);
+                    paused.set(name);
+                });
             QuestGuidance quest = new QuestGuidance("Cook's Assistant", "Talk to the Cook.", null);
             panel.onActivate();
             panel.showView("player", new View(j, settings.get()));
@@ -80,10 +85,23 @@ class GuidePanelTest {
             assertNull(find(panel, "Check and continue"));
             assertNull(find(panel, "Show details"));
             click(panel, "Use walkthrough");
+            assertEquals(quest.name, paused.get());
+            assertSame(DisplaySettings.DEFAULT, settings.get());
+            panel.showView("player", new View(j, settings.get(), quest, null, true));
+            assertNotNull(find(panel, "Check and continue"));
+            click(panel, "Resume Quest Helper");
+            assertNull(paused.get());
+            panel.showView("player", new View(j, settings.get(), quest, null));
+            assertNotNull(find(panel, "Use walkthrough"));
+            assertSame(DisplaySettings.DEFAULT, settings.get());
+            click(panel, "Display");
+            click(panel, "Follow Quest Helper");
             String hidden = Display.hidden(settings.get().visible);
             assertFalse(DisplaySettings.read(hidden, null, null).visible.contains(Display.QUEST_HELPER));
             panel.showView("player", new View(j, settings.get(), quest, null));
+            click(panel, "Route");
             assertNotNull(find(panel, "Check and continue"));
+            assertNull(find(panel, "Resume Quest Helper"));
             click(panel, "Display");
             click(panel, "Follow Quest Helper");
             panel.showView("player", new View(j, settings.get(), quest, null));

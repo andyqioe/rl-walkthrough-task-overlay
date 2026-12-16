@@ -135,11 +135,12 @@ public final class PrifGuidePlugin extends Plugin {
         private DisplaySettings display;
         private CharacterProgress progress;
         private Plugin questHelper;
+        private String pausedQuest;
         private boolean warned;
 
         Session() {
             display = readDisplay();
-            panel = new GuidePanel(display, this::edit, this::saveDisplay);
+            panel = new GuidePanel(display, this::edit, this::saveDisplay, this::pauseQuest);
             nav = NavigationButton.builder().tooltip("Prif Guide").icon(Art.icon()).priority(6).panel(panel).build();
         }
 
@@ -160,11 +161,22 @@ public final class PrifGuidePlugin extends Plugin {
             });
         }
 
-        private void edit(String key, Consumer<Journey> change, boolean selecting) {
-            if (key == null) return;
+        private boolean current(String key) {
+            return active == this && progress != null && key != null && key.equals(progress.profile)
+                && key.equals(config.getRSProfileKey());
+        }
+
+        private void pauseQuest(String key, String name) {
             clientThread.invokeLater(() -> {
-                if (active != this || progress == null || !key.equals(progress.profile)
-                    || !key.equals(config.getRSProfileKey())) return;
+                if (!current(key)) return;
+                pausedQuest = name;
+                render();
+            });
+        }
+
+        private void edit(String key, Consumer<Journey> change, boolean selecting) {
+            clientThread.invokeLater(() -> {
+                if (!current(key)) return;
                 Journey journey = progress.journey;
                 Step previous = journey.selected();
                 change.accept(journey);
@@ -187,8 +199,10 @@ public final class PrifGuidePlugin extends Plugin {
             String key = config.getRSProfileKey();
             ItemContainer inv = client.getItemContainer(InventoryID.INV);
             if (local == null || key == null || inv == null) return;
-            if (progress == null || !key.equals(progress.profile))
+            if (progress == null || !key.equals(progress.profile)) {
                 progress = new CharacterProgress(config, key);
+                pausedQuest = null;
+            }
             Facts facts = RuneLiteReader.read(client, local.getWorldLocation(), inv);
             RuneLiteReader.readCounters(client, inv, progress.journey.selected(), facts);
             progress.journey.observe(facts);
@@ -207,6 +221,7 @@ public final class PrifGuidePlugin extends Plugin {
 
         private void startQuest(Quest quest) {
             if (!followsHelper()) return;
+            pausedQuest = null;
             try {
                 if (!QuestHelperBridge.start(questHelper, quest))
                     LOG.debug("No Quest Helper entry for {}", quest.getName());
@@ -228,7 +243,9 @@ public final class PrifGuidePlugin extends Plugin {
 
         private void render() {
             if (progress == null || client.getGameState() != GameState.LOGGED_IN) return;
-            View view = new View(progress.journey, display, readQuest(), client.getTopLevelWorldView());
+            QuestGuidance quest = readQuest();
+            if (quest == null || !quest.name.equals(pausedQuest)) pausedQuest = null;
+            View view = new View(progress.journey, display, quest, client.getTopLevelWorldView(), pausedQuest != null);
             markers.update(view);
             hud.update(view, panel.showsInstruction());
             publish(progress.profile, view);

@@ -50,6 +50,21 @@ class QuestGuidanceTest {
         assertEquals(before, journey.encode());
     }
 
+    @Test void pausingRestoresTheRouteAndResumingUsesTheLatestQuestTarget() {
+        DisplaySettings display = DisplaySettings.DEFAULT;
+        View paused = new View(journey, display, quest, null, true);
+        assertTrue(paused.questPaused);
+        assertFalse(paused.followingQuest);
+        assertSame(paused.step.waypoint, paused.waypoint);
+        assertEquals(paused.step.instruction, paused.instruction);
+
+        QuestGuidance next = new QuestGuidance(quest.name, "Collect the egg.", Waypoint.at("Egg", 3229, 3299, 0));
+        View resumed = new View(journey, display, next, null, false);
+        assertTrue(resumed.followingQuest);
+        assertEquals(next.instruction, resumed.instruction);
+        assertEquals(next.waypoint.tile, resumed.sceneTarget);
+    }
+
     @Test void pinsMoveWithTheQuestClearForDialogueAndReturnToTheWalkthrough() {
         // Only the world map is enabled. A disabled path or highlight must never touch the client.
         DisplaySettings display = new DisplaySettings(EnumSet.of(Display.QUEST_HELPER, Display.BEARING, Display.MAP),
