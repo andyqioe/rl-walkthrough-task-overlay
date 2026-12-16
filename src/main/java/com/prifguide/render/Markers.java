@@ -79,7 +79,9 @@ public final class Markers extends Overlay {
             && target.distanceTo(v.facts.point) < 60;
         if ((!highlight && !v.show.contains(Display.PATH)) || !active()) return;
         WorldView world = client.getTopLevelWorldView();
-        if (v.show.contains(Display.PATH)) trail = pathfinder.find(world, v.facts.point, target);
+        if (v.show.contains(Display.PATH)) {
+            trail = pathDots(pathfinder.find(world, v.facts.point, target), target, v.show.contains(Display.TILE));
+        }
         if (!highlight) return;
         if (waypoint.hasNpcs()) {
             for (NPC candidate : world.npcs()) {
@@ -90,6 +92,11 @@ public final class Markers extends Overlay {
             }
         }
         if (!waypoint.objects.isEmpty()) object = findObject(world, waypoint);
+    }
+
+    static List<WorldPoint> pathDots(List<WorldPoint> path, WorldPoint target, boolean showTile) {
+        int last = path.size() - 1;
+        return showTile && last >= 0 && target.equals(path.get(last)) ? path.subList(0, last) : path;
     }
 
     private boolean active() {
@@ -142,7 +149,6 @@ public final class Markers extends Overlay {
             Art.prepare(g);
             g.setStroke(new BasicStroke(2f));
             for (WorldPoint tile : trail) {
-                if (tile.equals(view.step.waypoint.tile)) continue;
                 LocalPoint loc = LocalPoint.fromWorld(world, tile);
                 if (loc == null) continue;
                 Point dot = Perspective.localToCanvas(client, loc, world.getPlane());
@@ -184,16 +190,21 @@ public final class Markers extends Overlay {
         return null;
     }
 
+    static double pointerScale(double tiles, double zoom) {
+        // Keep distant arrows 52 pixels from the player at any minimap zoom.
+        return Math.min(1.0, 52.0 / (tiles * zoom));
+    }
+
     private void drawPointer(Graphics2D graphics) {
         WorldPoint p = client.getLocalPlayer().getWorldLocation(), t = view.step.waypoint.tile;
         int dx = t.getX() - p.getX(), dy = t.getY() - p.getY();
         double distance = Math.hypot(dx, dy);
         if (distance < 1) return;
-        double scale = Math.min(1.0, 13.0 / distance);
-        WorldView world = client.getTopLevelWorldView();
-        LocalPoint dest = LocalPoint.fromWorld(world, p.dx((int) Math.round(dx * scale)).dy((int) Math.round(dy * scale)));
-        if (dest == null) return;
-        Point a = Perspective.localToMinimap(client, client.getLocalPlayer().getLocalLocation());
+        double scale = pointerScale(distance, client.getMinimapZoom());
+        double units = Perspective.LOCAL_TILE_SIZE * scale;
+        LocalPoint origin = client.getLocalPlayer().getLocalLocation();
+        LocalPoint dest = origin.plus((int) Math.round(dx * units), (int) Math.round(dy * units));
+        Point a = Perspective.localToMinimap(client, origin);
         Point b = Perspective.localToMinimap(client, dest);
         if (a == null || b == null) return;
         Graphics2D g = (Graphics2D) graphics.create();
