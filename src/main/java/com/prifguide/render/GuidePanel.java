@@ -98,12 +98,14 @@ public final class GuidePanel extends PluginPanel {
         View previous = view;
         view = next;
         if (!active || tab == 2 || previous == next) return;
-        if (previous == null || next == null || next.selected != previous.selected || next.manual != previous.manual
+        boolean changedStep = previous != null && next != null
+            && (next.selected != previous.selected || next.followingQuest != previous.followingQuest);
+        if (previous == null || next == null || changedStep || next.manual != previous.manual
             || !next.done.equals(previous.done) || next.target != previous.target
             || next.goldMillions != previous.goldMillions || next.later != previous.later
             || "kit".equals(next.selected.id) && !next.facts.kit.equals(previous.facts.kit)) {
             rebuild();
-            if (previous != null && next != null && next.selected != previous.selected) top();
+            if (changedStep) top();
         } else {
             updateCard();
         }
@@ -124,11 +126,11 @@ public final class GuidePanel extends PluginPanel {
 
     private boolean collapsible() {
         // Tide already shows the complete step on screen. Keep more checklist items in view.
-        return tab == 0 && theme == GlassTheme.TIDE && display.visible.contains(Display.HUD)
+        return tab == 0 && !view.followingQuest && theme == GlassTheme.TIDE && display.visible.contains(Display.HUD)
             && display.visible.contains(Display.INSTRUCTION) && !display.style.textOnly;
     }
 
-    private boolean needsCard() { return detailsOpen || !collapsible(); }
+    private boolean needsCard() { return view != null && (detailsOpen || !collapsible()); }
 
     private void top() {
         SwingUtilities.invokeLater(() -> getScrollPane().getVerticalScrollBar().setValue(0));
@@ -144,7 +146,7 @@ public final class GuidePanel extends PluginPanel {
     private void rebuild() {
         if (!active) return;
         removeAll();
-        if (view != null && tab != 2 && !chaptersOpen) {
+        if (view != null && !view.followingQuest && tab != 2 && !chaptersOpen) {
             Section group = view.selected.group;
             List<Step> steps = group.optional ? Route.EXTRAS : Route.CHAPTERS.get(group.chapter());
             add(new Art.Header(theme, group.optional ? "Extras" : group.chapterTitle(), finished(steps), steps.size()));
@@ -166,8 +168,19 @@ public final class GuidePanel extends PluginPanel {
         } else if (chaptersOpen) {
             chapterPicker();
         } else {
+            Step selected = view.selected;
+            updateCard();
+            if (view.followingQuest) {
+                add(card);
+                JButton resume = widgets.button("Use walkthrough", false, () -> {
+                    if (display.visible.contains(Display.QUEST_HELPER)) changeDisplay(display.toggle(Display.QUEST_HELPER));
+                });
+                resume.setToolTipText("Turn off Follow Quest Helper and return to " + selected.title);
+                add(resume);
+            }
             if (tab == 0) {
-                JButton chapters = widgets.button("Chapters    ▾", false, () -> {
+                String chapter = view.followingQuest ? selected.group.chapterTitle() : "Chapters";
+                JButton chapters = widgets.button(chapter + "    ▾", false, () -> {
                     chaptersOpen = true;
                     rebuild();
                     top();
@@ -179,40 +192,44 @@ public final class GuidePanel extends PluginPanel {
                     })));
                 } else add(chapters);
             }
-            updateCard();
-            if (needsCard()) add(card);
-            if (display.visible.contains(Display.GP) && (!view.selected.group.optional || view.selected.id.equals("alternative")))
-                add(purse);
-            Step selected = view.selected;
-            List<Step> activeList = Route.stepsFor(selected);
-            boolean last = activeList.indexOf(selected) == activeList.size() - 1;
-            JPanel controls = new JPanel(new BorderLayout(3, 0));
-            controls.setOpaque(false);
-            JButton back = widgets.button("‹", false, () -> change(j -> j.move(-1)));
-            back.setEnabled(selected != activeList.get(0));
-            back.setToolTipText("Previous step");
-            JButton next = widgets.button("›", false, () -> change(j -> j.move(1)));
-            next.setEnabled(!last);
-            next.setToolTipText("Next step without checking");
-            controls.add(back, BorderLayout.WEST);
-            controls.add(next, BorderLayout.EAST);
-            boolean done = view.done.contains(selected.id);
-            JButton action = widgets.button(done ? "Mark unfinished" : last ? "Mark finished" : "Check and continue",
-                true, () -> change(j -> {
-                    if (done) j.setFinished(selected, false);
-                    else j.checkAndAdvance(selected);
-                }));
-            controls.add(action, BorderLayout.CENTER);
-            add(controls);
-            if (view.manual) add(widgets.button("Resume automatic checks", false,
-                () -> change(j -> j.resumeTracking(selected))));
-            context(selected);
+            if (!view.followingQuest) {
+                if (needsCard()) add(card);
+                walkthroughControls(selected);
+            }
             checklist(tab == 0 ? Route.CHAPTERS.get(selected.group.chapter()) : Route.EXTRAS);
             if (display.visible.contains(Display.LINKS)) add(link("Open the wiki chapter", Route.guideFor(selected)));
         }
         updateInstructionVisibility();
         revalidate();
         repaint();
+    }
+
+    private void walkthroughControls(Step selected) {
+        if (display.visible.contains(Display.GP) && (!selected.group.optional || selected.id.equals("alternative")))
+            add(purse);
+        List<Step> activeList = Route.stepsFor(selected);
+        boolean last = activeList.indexOf(selected) == activeList.size() - 1;
+        JPanel controls = new JPanel(new BorderLayout(3, 0));
+        controls.setOpaque(false);
+        JButton back = widgets.button("‹", false, () -> change(j -> j.move(-1)));
+        back.setEnabled(selected != activeList.get(0));
+        back.setToolTipText("Previous step");
+        JButton next = widgets.button("›", false, () -> change(j -> j.move(1)));
+        next.setEnabled(!last);
+        next.setToolTipText("Next step without checking");
+        controls.add(back, BorderLayout.WEST);
+        controls.add(next, BorderLayout.EAST);
+        boolean done = view.done.contains(selected.id);
+        JButton action = widgets.button(done ? "Mark unfinished" : last ? "Mark finished" : "Check and continue",
+            true, () -> change(j -> {
+                if (done) j.setFinished(selected, false);
+                else j.checkAndAdvance(selected);
+            }));
+        controls.add(action, BorderLayout.CENTER);
+        add(controls);
+        if (view.manual) add(widgets.button("Resume automatic checks", false,
+            () -> change(j -> j.resumeTracking(selected))));
+        context(selected);
     }
 
     private int finished(List<Step> steps) {
@@ -334,7 +351,10 @@ public final class GuidePanel extends PluginPanel {
             if (d == Display.HUD) add(caption(WIDTH, "ON SCREEN", theme.accent));
             if (d == Display.BEARING) add(caption(WIDTH, "NAVIGATION", theme.accent));
             if (d == Display.CHECKED) add(caption(WIDTH, "CHECKLIST", theme.accent));
-            add(widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d))));
+            JButton toggle = widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d)));
+            if (d == Display.QUEST_HELPER)
+                toggle.setToolTipText("Use the active quest's instructions and destination until you stop the quest.");
+            add(toggle);
             if (d == Display.HUD) {
                 OverlayStyle style = display.style;
                 JButton plain = widgets.toggle(WIDTH, "Text only", style.textOnly, () ->

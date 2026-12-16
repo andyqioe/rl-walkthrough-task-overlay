@@ -1,5 +1,6 @@
 package com.prifguide.render;
 
+import com.prifguide.quest.QuestGuidance;
 import com.prifguide.render.ui.CardRenderer;
 import com.prifguide.render.ui.GlassTheme;
 import com.prifguide.render.ui.OverlayStyle;
@@ -34,6 +35,38 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GuidePanelTest {
+    @Test void questModeProtectsTheWalkthroughActionAndCanBeDisabledFromTheSidebar() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = TestPlayer.arenaJourney();
+            String before = j.encode();
+            AtomicReference<DisplaySettings> settings = new AtomicReference<>(DisplaySettings.DEFAULT);
+            GuidePanel panel = new GuidePanel(settings.get(), (key, action) -> fail("Unexpected edit"), settings::set);
+            QuestGuidance quest = new QuestGuidance("Cook's Assistant", "Talk to the Cook.", null);
+            panel.onActivate();
+            panel.showView("player", new View(j, settings.get()));
+            assertNotNull(find(panel, "Check and continue"));
+            panel.showView("player", new View(j, settings.get(), quest, null));
+            assertTrue(panel.showsInstruction());
+            assertNull(find(panel, "Check and continue"));
+            assertNull(find(panel, "Show details"));
+            click(panel, "Use walkthrough");
+            String hidden = Display.hidden(settings.get().visible);
+            assertFalse(DisplaySettings.read(hidden, null, null).visible.contains(Display.QUEST_HELPER));
+            panel.showView("player", new View(j, settings.get(), quest, null));
+            assertNotNull(find(panel, "Check and continue"));
+            click(panel, "Display");
+            click(panel, "Follow Quest Helper");
+            panel.showView("player", new View(j, settings.get(), quest, null));
+            click(panel, "Route");
+            assertNotNull(find(panel, "Use walkthrough"));
+            panel.showView("player", new View(j, settings.get()));
+            assertNull(find(panel, "Use walkthrough"));
+            assertNotNull(find(panel, "Check and continue"));
+            assertEquals(before, j.encode());
+            panel.onDeactivate();
+        });
+    }
+
     @Test void visibilityAndGoalMetersAreIndependent() {
         Journey j = new Journey();
         j.select(Route.lookup("laps"));

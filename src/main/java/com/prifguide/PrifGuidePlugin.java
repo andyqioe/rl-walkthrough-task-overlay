@@ -1,6 +1,8 @@
 package com.prifguide;
 
 import static com.prifguide.CharacterProgress.GROUP;
+import com.prifguide.quest.QuestGuidance;
+import com.prifguide.quest.QuestHelperReader;
 import com.prifguide.render.Art;
 import com.prifguide.render.Display;
 import com.prifguide.render.DisplaySettings;
@@ -24,18 +26,24 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.PluginChanged;
 import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @PluginDescriptor(name = "Prif Guide - UIM Walkthrough",
     description = "UIM checklists, waypoints and progress from Wilderness Agility through Prifddinas and Sailing",
     tags = {"uim", "agility", "guide", "prifddinas", "wilderness"})
 public final class PrifGuidePlugin extends Plugin {
+    private static final Logger LOG = LoggerFactory.getLogger(PrifGuidePlugin.class);
+    @Inject private PluginManager plugins;
     @Inject private Client client;
     @Inject private ClientThread clientThread;
     @Inject private ClientToolbar toolbar;
@@ -48,11 +56,29 @@ public final class PrifGuidePlugin extends Plugin {
 
     @Override protected void startUp() {
         Session session = new Session();
+        for (Plugin plugin : plugins.getPlugins()) {
+            if (QuestHelperReader.PLUGIN.equals(plugin.getClass().getName()) && plugins.isPluginActive(plugin)) {
+                session.questHelper = plugin;
+                break;
+            }
+        }
         active = session;
         overlays.add(session.hud);
         overlays.add(session.markers);
         overlays.add(session.markers.minimap);
         toolbar.addNavigation(session.nav);
+    }
+
+    @Subscribe public void onPluginChanged(PluginChanged event) {
+        Session session = active;
+        Plugin plugin = event.getPlugin();
+        if (session == null || !QuestHelperReader.PLUGIN.equals(plugin.getClass().getName())) return;
+        clientThread.invokeLater(() -> {
+            if (session != active || (!event.isLoaded() && plugin != session.questHelper)) return;
+            session.questHelper = event.isLoaded() ? plugin : null;
+            session.warned = false;
+            session.render();
+        });
     }
 
     @Override protected void shutDown() {
@@ -82,7 +108,8 @@ public final class PrifGuidePlugin extends Plugin {
             config.getConfiguration(GROUP, "glassTheme"));
     }
 
-    @Subscribe public void onGameTick(GameTick tick) {
+    // Let Quest Helper resolve its conditions for this tick before reading the active step.
+    @Subscribe(priority = -1) public void onGameTick(GameTick tick) {
         Session session = active;
         if (session != null && client.getGameState() == GameState.LOGGED_IN) session.tick();
     }
@@ -105,6 +132,8 @@ public final class PrifGuidePlugin extends Plugin {
         // Owned by the client thread after startup.
         private DisplaySettings display;
         private CharacterProgress progress;
+        private Plugin questHelper;
+        private boolean warned;
 
         Session() {
             display = readDisplay();
@@ -159,9 +188,20 @@ public final class PrifGuidePlugin extends Plugin {
             render();
         }
 
+        private QuestGuidance readQuest() {
+            if (questHelper == null || !display.visible.contains(Display.QUEST_HELPER)) return null;
+            try {
+                return QuestHelperReader.read(questHelper);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+                if (!warned) LOG.warn("Cannot read Quest Helper. Using walkthrough guidance.", ex);
+                warned = true;
+                return null;
+            }
+        }
+
         private void render() {
             if (progress == null || client.getGameState() != GameState.LOGGED_IN) return;
-            View view = new View(progress.journey, display);
+            View view = new View(progress.journey, display, readQuest(), client.getTopLevelWorldView());
             markers.update(view);
             hud.update(view, panel.showsInstruction());
             publish(progress.profile, view);

@@ -55,13 +55,14 @@ final class GuideCard {
         boolean compact = (pearl || prism) && sidebarOpen;
         int smallLine = style.small.getSize() + 4;
         List<CardRow> rows = new ArrayList<>(10 + view.meters.size());
-        boolean spell = view.step == view.selected && "mtaSpell".equals(view.step.id);
-        String context = sidebar ? "Current step" : spell ? "Mage Training Arena" : view.step.group.title;
-        String title = spell && glassHud ? "Bones to Peaches" : view.step.title;
+        boolean spell = !view.followingQuest && view.step == view.selected && "mtaSpell".equals(view.step.id);
+        String context = view.followingQuest ? "Quest Helper" : sidebar ? "Current step"
+            : spell ? "Mage Training Arena" : view.step.group.title;
+        String title = spell && glassHud ? "Bones to Peaches" : view.title;
         rows.add(new CardRow.Heading(context.toUpperCase(Locale.ROOT), title, spell ? Glyph.PEACH : Glyph.COMPASS));
         if (pearl) rows.add(CardRow.BREAK);
         if (sidebar || (!compact && view.show.contains(Display.INSTRUCTION)))
-            rows.add(new Text(view.step.instruction, style.body, TEXT, style.body.getSize() + 4));
+            rows.add(new Text(view.instruction, style.body, TEXT, style.body.getSize() + 4));
         if (view.warning != null) rows.add(new Text(view.warning, style.small, WARN, smallLine));
         Text destination = view.bearing == null ? null : new Text(view.bearing, style.small, MINT, smallLine, Glyph.PATH);
         if (destination != null && !pearl && !prism) rows.add(destination);
