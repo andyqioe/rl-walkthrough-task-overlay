@@ -4,6 +4,7 @@ import com.prifguide.data.Waypoint;
 import java.util.List;
 import java.util.Objects;
 import net.runelite.api.Experience;
+import net.runelite.api.Quest;
 import net.runelite.api.Skill;
 
 /** A stable checklist ID with an instruction and optional navigation or training goals. */
@@ -13,13 +14,15 @@ public final class Step {
     public final Waypoint waypoint;
     public final Goal goal;
     public final List<Counter> counters;
+    public final Quest quest;
+    public final boolean checkOnQuestFinish;
 
     private Step(String id, Section group, String title, String instruction, Waypoint waypoint, Goal goal) {
-        this(id, group, title, instruction, waypoint, goal, List.of());
+        this(id, group, title, instruction, waypoint, goal, List.of(), null, false);
     }
 
     private Step(String id, Section group, String title, String instruction, Waypoint waypoint, Goal goal,
-                 List<Counter> counters) {
+                 List<Counter> counters, Quest quest, boolean checkOnQuestFinish) {
         this.id = id;
         this.group = group;
         this.title = title;
@@ -27,16 +30,27 @@ public final class Step {
         this.waypoint = waypoint;
         this.goal = goal;
         this.counters = counters;
+        this.quest = quest;
+        this.checkOnQuestFinish = checkOnQuestFinish;
     }
 
     Step tracking(Counter... targets) {
-        return new Step(id, group, title, instruction, waypoint, goal, List.of(targets));
+        return new Step(id, group, title, instruction, waypoint, goal, List.of(targets), quest, checkOnQuestFinish);
+    }
+
+    Step quest(Quest quest) {
+        return new Step(id, group, title, instruction, waypoint, goal, counters, Objects.requireNonNull(quest), true);
+    }
+
+    /** Offer the helper but leave independent objectives and deliberate stops to the player. */
+    Step partOf(Quest quest) {
+        return new Step(id, group, title, instruction, waypoint, goal, counters, Objects.requireNonNull(quest), false);
     }
 
     Step withoutWaypoint() { return redirect(title, instruction, null); }
 
     Step redirect(String heading, String text, Waypoint destination) {
-        return new Step(id, group, heading, text, destination, goal, counters);
+        return new Step(id, group, heading, text, destination, goal, counters, quest, checkOnQuestFinish);
     }
 
     static Step note(String id, Section group, String title, String instruction) {
