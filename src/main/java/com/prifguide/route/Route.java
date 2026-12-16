@@ -1,8 +1,12 @@
 package com.prifguide.route;
 
+import com.prifguide.data.MtaSites;
 import com.prifguide.data.PyramidSites;
 import com.prifguide.data.Waypoint;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.Skill;
@@ -14,12 +18,15 @@ import static com.prifguide.route.Section.*;
 public final class Route {
     private Route() {}
 
-    public static final String GUIDE = "https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Wilderness_Agility";
+    private static final String WIKI = "https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#";
+    public static final String GUIDE = WIKI + PREP.anchor;
+    public static String guideFor(Step step) { return WIKI + step.group.anchor; }
+    public static final String PVM = "https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide/PvM";
     public static final String TANK = "https://www.youtube.com/watch?v=S94I5prLKCY";
     public static final String REGEAR = "https://www.youtube.com/watch?v=GNUDQGTSLH0";
     public static final String MONEY = "https://oldschool.runescape.wiki/w/Ultimate_Ironman_Guide/MoneyMaking";
 
-    public static final List<Step> MAIN = List.of(
+    private static final List<Step> WILDERNESS = List.of(
         Step.note("plan", PREP, "Choose your build",
             "The guide considers 36 Hitpoints sufficient. It’s optional. Check Extras for the diary route, mass worlds or an alternative to Wilderness training."),
         Step.train("pyramid", PREP, "Agility Pyramid",
@@ -46,8 +53,24 @@ public final class Route {
         Step.train("goal", RETURN, "Check both goals",
             "Repeat trips to 70 Agility and 10m GP. The guide suggests 15–20m as a stretch. Keep blighted supplies for later Bounty crates (32 combat).", Skill.AGILITY, 70)
     );
+    public static final List<Step> MAIN = mainRoute();
+    public static final Map<Section, List<Step>> CHAPTERS = chapters();
     public static final List<Step> EXTRAS = Detours.ALL;
     private static final Map<String, Step> BY_ID = index();
+
+    private static List<Step> mainRoute() {
+        List<Step> steps = new ArrayList<>(WILDERNESS);
+        steps.addAll(Mta.ALL);
+        return List.copyOf(steps);
+    }
+
+    private static Map<Section, List<Step>> chapters() {
+        Map<Section, List<Step>> chapters = new LinkedHashMap<>();
+        for (Step step : MAIN)
+            chapters.computeIfAbsent(step.group.chapter(), ignored -> new ArrayList<>()).add(step);
+        chapters.replaceAll((chapter, steps) -> List.copyOf(steps));
+        return Collections.unmodifiableMap(chapters);
+    }
 
     private static Map<String, Step> index() {
         Map<String, Step> byId = new HashMap<>();
@@ -63,7 +86,14 @@ public final class Route {
     public static List<Step> stepsFor(Step task) { return task.group.optional ? EXTRAS : MAIN; }
 
     static Step resolve(Step selected, Facts f, Step obstacle, boolean later) {
+        if (f.insideRoom && selected.group == MTA && !selected.counters.isEmpty()
+            && selected.counters.get(0).kind == Counter.Kind.POINTS) return selected.withoutWaypoint();
+        if (selected.waypoint == MtaSites.REWARDS && f.point.getPlane() != MtaSites.REWARDS.tile.getPlane())
+            return selected.redirect("Climb the east stairs",
+                "Go to the Mage Training Arena north of the Emir’s Arena. Take the east stairs to the Rewards Guardian.",
+                MtaSites.STAIRS);
         switch (selected.id) {
+            case "mtaUnpack": return CashOut.unpack(f, selected);
             case "alternative": return brimhaven(selected, f);
             case "pyramid": return Pyramid.guide(f.point, f.tops, f.coins, f.agility());
             case "kit": return !f.wild && f.needsWithdrawal() ? Wilderness.WITHDRAW : selected;

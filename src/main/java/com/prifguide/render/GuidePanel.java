@@ -24,7 +24,7 @@ public final class GuidePanel extends PluginPanel {
     private final EnumSet<Display> show = EnumSet.noneOf(Display.class);
     private final JLabel card = new JLabel(), purse = new JLabel();
     private int tab;
-    private boolean active;
+    private boolean active, chaptersOpen;
     private String displayedProfile;
     private View view, rendered;
 
@@ -87,6 +87,7 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private void switchTab(int index) {
+        chaptersOpen = false;
         tab = index;
         rebuild();
         top();
@@ -95,7 +96,7 @@ public final class GuidePanel extends PluginPanel {
     private void rebuild() {
         if (!active) return;
         removeAll();
-        add(new Header());
+        add(new Header(chaptersOpen || view == null ? "UIM Walkthrough" : view.selected.group.chapterTitle()));
         JPanel tabs = row();
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
@@ -109,7 +110,17 @@ public final class GuidePanel extends PluginPanel {
             card.setIcon(null);
             add(caption("Log in to load your checklist", SOFT));
             if (show.contains(Display.LINKS)) link("Walkthrough on OSRS Wiki", Route.GUIDE);
+        } else if (chaptersOpen) {
+            chapterPicker();
         } else {
+            if (tab == 0) {
+                List<Step> chapter = Route.CHAPTERS.get(view.selected.group.chapter());
+                add(button("Chapters    ·    " + count(chapter) + "    ▾", false, () -> {
+                    chaptersOpen = true;
+                    rebuild();
+                    top();
+                }));
+            }
             updateCard();
             add(card);
             if (show.contains(Display.GP) && (!view.selected.group.optional || view.selected.id.equals("alternative")))
@@ -138,11 +149,32 @@ public final class GuidePanel extends PluginPanel {
             if (view.manual) add(button("Resume automatic checks", false,
                 () -> change(j -> j.resumeTracking(selected))));
             context(selected);
-            checklist(tab == 0 ? Route.MAIN : Route.EXTRAS);
-            if (show.contains(Display.LINKS)) link("Open the wiki chapter", Route.GUIDE);
+            checklist(tab == 0 ? Route.CHAPTERS.get(selected.group.chapter()) : Route.EXTRAS);
+            if (show.contains(Display.LINKS)) link("Open the wiki chapter", Route.guideFor(selected));
         }
         revalidate();
         repaint();
+    }
+
+    private String count(List<Step> steps) {
+        long finished = steps.stream().filter(s -> view.done.contains(s.id)).count();
+        return finished + " / " + steps.size();
+    }
+
+    private void chapterPicker() {
+        add(caption("CHAPTERS     " + count(Route.MAIN), MINT));
+        Route.CHAPTERS.forEach((section, tasks) -> {
+            boolean selected = section == view.selected.group.chapter() && !view.selected.group.optional;
+            JButton entry = button(section.chapterTitle() + "   " + count(tasks), selected, () -> {
+                Step next = tasks.stream().filter(s -> !view.done.contains(s.id)).findFirst().orElse(tasks.get(0));
+                change(j -> j.select(next));
+                switchTab(0);
+            });
+            entry.setHorizontalAlignment(SwingConstants.LEFT);
+            entry.setToolTipText(section.anchor.replace('_', ' '));
+            add(entry);
+        });
+        add(button("Back to current step", false, () -> switchTab(0)));
     }
 
     private void change(Consumer<Journey> action) {
@@ -184,6 +216,7 @@ public final class GuidePanel extends PluginPanel {
         if (step.group == Section.WILD || "watch".equals(step.id))
             add(button("Died? Rebuild supplies", false, () -> change(j -> j.repeat(true))));
         if (show.contains(Display.LINKS)) {
+            if ("endPvm".equals(step.id)) link("Open the PvM route", Route.PVM);
             if ("watch".equals(step.id) || "kit".equals(step.id) || "pyramid".equals(step.id)) {
                 JPanel links = row();
                 links.add(button("Tanking  ↗", false, () -> LinkBrowser.browse(Route.TANK)));
@@ -224,6 +257,7 @@ public final class GuidePanel extends PluginPanel {
             boolean selected = view.selected == s;
             item.setBackground(selected ? new Color(0x214641) : PANEL);
             JCheckBox box = new JCheckBox();
+            box.setActionCommand(s.id);
             box.setIcon(EMPTY);
             box.setSelectedIcon(FINISHED);
             box.setSelected(completed);
@@ -343,6 +377,8 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private static final class Header extends JComponent {
+        private final String chapter;
+        Header(String chapter) { this.chapter = chapter; }
         @Override public Dimension getPreferredSize() { return new Dimension(WIDTH, 54); }
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
@@ -357,7 +393,7 @@ public final class GuidePanel extends PluginPanel {
             g.drawString("PRIF GUIDE", 6, 17);
             g.setFont(TITLE);
             g.setColor(TEXT);
-            g.drawString("Wilderness Agility", 6, 39);
+            g.drawString(chapter, 6, 39);
             g.dispose();
         }
     }

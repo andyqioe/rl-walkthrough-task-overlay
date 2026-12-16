@@ -1,10 +1,12 @@
 package com.prifguide.render;
 
+import com.prifguide.route.Counter;
 import com.prifguide.route.Facts;
 import com.prifguide.route.Journey;
 import com.prifguide.route.TestPlayer;
 import com.prifguide.route.Route;
 import com.prifguide.route.Step;
+import com.prifguide.route.Section;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
@@ -144,6 +146,35 @@ class GuidePanelTest {
         });
     }
 
+    @Test void switchChaptersResumeAndCrossABoundary() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = new Journey();
+            Facts f = TestPlayer.facts(3164, 3487);
+            Set<Display> show = EnumSet.allOf(Display.class);
+            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            panel.onActivate();
+            Step first = Route.CHAPTERS.get(Section.MTA).get(0);
+            j.setFinished(first, true);
+            panel.showView("test", snapshot(j, f, show));
+            click(panel, "▾");
+            int size = Route.CHAPTERS.get(Section.MTA).size();
+            click(panel, Section.MTA.title + "   1 / " + size);
+            assertEquals("mtaProtect", j.selected().id);
+            panel.showView("test", snapshot(j, f, show));
+            assertNotNull(checkbox(panel, first));
+            assertNull(checkbox(panel, Route.lookup("goal")));
+            click(panel, "‹");
+            assertSame(first, j.selected());
+            panel.showView("test", snapshot(j, f, show));
+            click(panel, "‹");
+            assertEquals("goal", j.selected().id);
+            panel.showView("test", snapshot(j, f, show));
+            click(panel, "Check and continue");
+            assertSame(first, j.selected());
+            assertSame(first, Journey.load(j.encode()).selected());
+        });
+    }
+
     @Test void exerciseRealSidebarControlsAndRender() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Journey j = new Journey();
@@ -199,9 +230,12 @@ class GuidePanelTest {
             Facts f = TestPlayer.facts(3090, 3475);
             f.coins = 0;
             for (boolean checked : new boolean[]{true, false}) {
-                for (var list : java.util.List.of(Route.MAIN, Route.EXTRAS)) {
+                var lists = new java.util.ArrayList<>(Route.CHAPTERS.values());
+                lists.add(Route.EXTRAS);
+                for (var list : lists) {
+                    current.get().select(list.get(0));
                     panel.showView("test", snapshot(current.get(), f, show));
-                    click(panel, list == Route.MAIN ? "Route" : "Extras");
+                    click(panel, list == Route.EXTRAS ? "Extras" : "Route");
                     for (Step step : list) {
                         JCheckBox b = checkbox(panel, step);
                         assertNotNull(b, step.id);
@@ -231,7 +265,7 @@ class GuidePanelTest {
             GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
             panel.onActivate();
             panel.showView("test", snapshot(j, f, show));
-            click(panel, "Mark finished");
+            checkbox(panel, j.selected()).doClick(0);
             panel.showView("test", snapshot(j, f, show));
             assertTrue(checkbox(panel, j.selected()).isSelected());
             click(panel, "Mark unfinished");
@@ -258,7 +292,7 @@ class GuidePanelTest {
 
     private static JCheckBox checkbox(Container c, Step step) {
         for (Component child : c.getComponents()) {
-            if (child instanceof JCheckBox && step.title.equals(child.getAccessibleContext().getAccessibleName()))
+            if (child instanceof JCheckBox && step.id.equals(((JCheckBox) child).getActionCommand()))
                 return (JCheckBox) child;
             if (child instanceof Container) {
                 JCheckBox b = checkbox((Container) child, step);
@@ -266,6 +300,72 @@ class GuidePanelTest {
             }
         }
         return null;
+    }
+
+    @Test void chapterIndexAndArenaOverlayUseIndependentMeters() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Journey j = new Journey();
+            Step spell = Route.lookup("mtaSpell");
+            for (Step step : Route.MAIN) {
+                if (step == spell) break;
+                if (!step.id.equals("mtaWandRunes")) j.setFinished(step, true);
+            }
+            j.select(spell);
+            Facts f = TestPlayer.facts(3364, 3316);
+            f.point = new net.runelite.api.coords.WorldPoint(3364, 3316, 1);
+            f.xp.put(Skill.MAGIC, 254_400);
+            f.stored = 8_000_000;
+            f.coins = 1000;
+            int[] balances = {351, 200, 3515, 273};
+            for (int i = 0; i < balances.length; i++) f.readings.put(spell.counters.get(i), balances[i]);
+            Set<Display> show = EnumSet.allOf(Display.class);
+            GuidePanel panel = new GuidePanel(show, (key, action) -> action.accept(j), ignored -> {});
+            panel.onActivate();
+            View v = snapshot(j, f, show);
+            panel.showView("sample", v);
+            assertEquals(5, v.meters.size());
+            assertEquals("273 / 300", v.meters.get(4).value);
+            assertEquals(1, new View(j, Set.of(Display.XP)).meters.size());
+            assertTrue(new View(j, Set.of(Display.GP)).meters.isEmpty());
+            BufferedImage arena = paint(panel);
+            click(panel, "▾");
+            BufferedImage chapters = paint(panel);
+            for (Section chapter : Route.CHAPTERS.keySet()) {
+                assertTrue(Stream.of(panel.getComponents()).filter(JButton.class::isInstance)
+                    .map(JButton.class::cast).anyMatch(b -> b.getText().startsWith(chapter.chapterTitle())));
+            }
+            j.select(Route.lookup("mtaPrayer"));
+            Facts prayer = TestPlayer.facts(2764, 3515);
+            prayer.xp.put(Skill.PRAYER, 47_000);
+            View grail = snapshot(j, prayer, show);
+            assertEquals("Prayer 42/43", grail.meters.get(0).label);
+            assertEquals("3,339 XP left", grail.meters.get(0).value);
+            j.select(Route.lookup("mtaRunes"));
+            Facts supply = TestPlayer.facts(2534, 4714);
+            for (Counter c : j.selected().counters) supply.readings.put(c, 500);
+            View shop = snapshot(j, supply, show);
+            assertEquals(3, shop.meters.size());
+            assertTrue(new View(j, Set.of(Display.POINTS)).meters.isEmpty());
+            if (Boolean.getBoolean("prif.preview")) {
+                BufferedImage image = new BufferedImage(782, 795, BufferedImage.TYPE_INT_RGB);
+                Graphics2D g = image.createGraphics();
+                Art.prepare(g);
+                g.setColor(new java.awt.Color(0x0D141A));
+                g.fillRect(0, 0, image.getWidth(), image.getHeight());
+                g.setFont(Art.SMALL);
+                g.setColor(Art.SOFT);
+                g.drawString("CHAPTER INDEX", 16, 26);
+                g.drawString("CURRENT STEP", 256, 26);
+                g.drawString("GAME OVERLAY  /  SAMPLE DATA", 498, 26);
+                g.drawImage(chapters, 16, 40, null);
+                g.drawImage(arena, 256, 40, null);
+                g.drawImage(Art.render(v, 264, false), 498, 40, null);
+                g.drawImage(Art.render(grail, 264, false), 498, 334, null);
+                g.drawImage(Art.render(shop, 264, false), 498, 558, null);
+                g.dispose();
+                writePreview(image, "chapters");
+            }
+        });
     }
 
     @Test void everyCardFitsMeasuredWidth() {
@@ -345,8 +445,12 @@ class GuidePanelTest {
         j.select(Route.lookup("bag"));
         g.drawImage(Art.render(snapshot(j, f, v.show), 264, false), 498, 548, null);
         g.dispose();
+        writePreview(img, "preview");
+    }
+
+    private static void writePreview(BufferedImage img, String name) {
         try {
-            ImageIO.write(img, "png", new File("target/preview.png"));
+            ImageIO.write(img, "png", new File("target/" + name + ".png"));
         } catch (IOException e) { throw new UncheckedIOException(e); }
     }
 }

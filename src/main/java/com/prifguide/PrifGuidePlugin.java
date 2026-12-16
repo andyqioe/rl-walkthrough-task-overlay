@@ -7,7 +7,9 @@ import com.prifguide.render.GuideOverlay;
 import com.prifguide.render.GuidePanel;
 import com.prifguide.render.Markers;
 import com.prifguide.render.View;
+import com.prifguide.route.Facts;
 import com.prifguide.route.Journey;
+import com.prifguide.route.Step;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.inject.Inject;
@@ -30,8 +32,8 @@ import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
 
-@PluginDescriptor(name = "Prif Guide - Wilderness Agility",
-    description = "A UIM checklist, waypoints and progress for the Wilderness Agility chapter",
+@PluginDescriptor(name = "Prif Guide - UIM Walkthrough",
+    description = "UIM checklists, waypoints and progress from Wilderness Agility through Prifddinas and Sailing",
     tags = {"uim", "agility", "guide", "prifddinas", "wilderness"})
 public final class PrifGuidePlugin extends Plugin {
     @Inject private Client client;
@@ -127,9 +129,14 @@ public final class PrifGuidePlugin extends Plugin {
             clientThread.invokeLater(() -> {
                 if (active != this || progress == null || !key.equals(progress.profile)
                     || !key.equals(config.getRSProfileKey())) return;
-                change.accept(progress.journey);
+                Journey journey = progress.journey;
+                Step previous = journey.selected();
+                change.accept(journey);
                 progress.save();
-                render();
+                // A newly selected step needs a fresh snapshot of its own inventory or arena counters.
+                if (previous != journey.selected() && !journey.selected().counters.isEmpty()
+                    && client.getGameState() == GameState.LOGGED_IN) tick();
+                else render();
             });
         }
 
@@ -140,7 +147,9 @@ public final class PrifGuidePlugin extends Plugin {
             if (local == null || key == null || inv == null) return;
             if (progress == null || !key.equals(progress.profile))
                 progress = new CharacterProgress(config, key);
-            progress.journey.observe(RuneLiteReader.read(client, local.getWorldLocation(), inv));
+            Facts facts = RuneLiteReader.read(client, local.getWorldLocation(), inv);
+            RuneLiteReader.readCounters(client, inv, progress.journey.selected(), facts);
+            progress.journey.observe(facts);
             progress.save();
             render();
         }
