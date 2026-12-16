@@ -2,7 +2,7 @@
 
 The last five chapters follow [walkthrough revision 15435358](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas?oldid=15435358#Slayer). They contain 42 Slayer tasks, 38 skills and Herblore tasks, 13 Song of the Elves tasks, 86 Sailing tasks and 19 Epilogue tasks. Sailing can be started independently. The Epilogue’s examples are choices for after the quest.
 
-Quest markers point to the person, object or area where the quest starts. The quest journal covers subsequent dialogue, puzzles and prerequisite chains. Keep each check open until the stated outcome is complete. A level meter measures base XP in the named skill. It does not detect quest completion, boosts or a boat upgrade. The 25 steps with supplementary counters show 29 inventory targets and three combat levels. They cannot see ship cargo, house storage or a rune pouch. The inventory targets use the smaller stack where the guide offers a choice, such as 250 or 500 tablets or five or ten feathers.
+Static quest markers point to the start. With Quest Helper enabled, selecting a linked title opens its helper and the markers follow its current step. Keep each check open until the stated outcome is complete. A level meter measures base XP in the named skill. It does not detect quest completion, boosts or a boat upgrade. The 25 steps with supplementary counters show 29 inventory targets and three combat levels. They cannot see ship cargo, house storage or a rune pouch. The inventory targets use the smaller stack where the guide offers a choice, such as 250 or 500 tablets or five or ten feathers.
 
 ## Placements
 

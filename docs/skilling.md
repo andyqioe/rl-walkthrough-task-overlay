@@ -1,6 +1,6 @@
 # Skilling chapters
 
-The route follows [walkthrough revision 15435358](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas?oldid=15435358#Tempoross_and_Wintertodt_Setup). These chapters contain 80 Tempoross setup and fishing steps, 35 Wintertodt steps, 90 Smithing and renovation steps and 67 Farming and Construction steps. Of the 272 steps, 132 show an XP goal. The tracker uses base XP, including when an instruction offers a temporary boost to meet the listed skill level. Use the quest journal for the remaining dialogue and puzzles. Mark quest completions, reward choices, room builds and optional branches manually.
+The route follows [walkthrough revision 15435358](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas?oldid=15435358#Tempoross_and_Wintertodt_Setup). These chapters contain 80 Tempoross setup and fishing steps, 35 Wintertodt steps, 90 Smithing and renovation steps and 67 Farming and Construction steps. Of the 272 steps, 132 show an XP goal. The tracker uses base XP, including when an instruction offers a temporary boost to meet the listed skill level. Use the quest journal for the remaining dialogue and puzzles. Select a linked quest to track its completion. Check reward choices, room builds and independent objectives manually.
 
 ## What was checked
 

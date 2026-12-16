@@ -2,7 +2,7 @@
 
 [The walkthrough, revision 15435358](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas?oldid=15435358#Wilderness_Agility) has three collapsible lists before the next heading. The 7 grinds, 2 mass-world choices and 5 Hitpoints decisions expand into 46 selectable steps. Choose the ones that fit the account. The main route can finish without completing any of them.
 
-The guide lists some skill levels without prescribing training locations. Fishing at Barbarian Village, cooking at the riverside and mining near Varrock are suggested low-requirement options. Quest and diary markers lead to starts, specific tasks the walkthrough mentions or reward NPCs. Use the in-game journal for the remaining objectives. Check off rewards and quest completions manually. A full XP meter alone cannot confirm either.
+The guide lists some skill levels without prescribing training locations. Fishing at Barbarian Village, cooking at the riverside and mining near Varrock are suggested low-requirement options. Quest and diary markers lead to starts, specific tasks the walkthrough mentions or reward NPCs. Use the in-game journal for the remaining objectives. RuneLite confirms linked quest completions. Check rewards and diary tasks manually.
 
 ## Location checks
 

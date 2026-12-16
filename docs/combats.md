@@ -2,7 +2,7 @@
 
 [Combat quests](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Questing_for_Combats), [Herblore and Barrows gloves](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Herblore_and_Barrows_Gloves) and [Guardians of the Rift](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Guardians_of_the_Rift) supply the sequence. The author reports testing only through Animal Magnetism. The checks below use the corresponding quest, item and activity pages. No live account playthrough was performed.
 
-The checklist marks each quest start or checkpoint and its key choices. After starting a quest, follow the in-game journal for the remaining dialogue, puzzles and intermediate rooms. The sidebar lets players skip alternative training methods, completed quests and combat achievements. Marking a step does not verify an account's quest state or its stored gear.
+The checklist marks each quest start or checkpoint and its key choices. After starting a quest, follow the in-game journal for the remaining dialogue, puzzles and intermediate rooms. The sidebar lets players skip alternative training methods, completed quests and combat achievements. RuneLite confirms completion for selected quest tasks. Stored gear and independent diary tasks still need manual checks.
 
 ## Checks that affect the route
 
