@@ -1,12 +1,14 @@
 package com.prifguide.render;
 
 import com.prifguide.render.ui.CardRow.Meter;
+import com.prifguide.render.ui.Glyph;
 import com.prifguide.render.ui.OverlayStyle;
 import com.prifguide.route.Counter;
 import com.prifguide.route.Facts;
 import com.prifguide.route.Journey;
 import com.prifguide.route.Section;
 import com.prifguide.route.Step;
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -70,11 +72,7 @@ public final class View {
         for (Counter counter : selected.counters) {
             Display type = counter.kind == Counter.Kind.POINTS ? Display.POINTS : Display.COUNTS;
             if (!show.contains(type)) continue;
-            int target = counter.target(f);
-            Integer current = f.readings.get(counter);
-            if (target == 0) progress.add(new Meter(MINT, counter.label, "Unlocked", 1, 1));
-            else progress.add(new Meter(MINT, counter.label, (current == null ? "—" : number(current))
-                + " / " + number(target), current == null ? 0 : current, target));
+            progress.add(counterMeter(counter));
         }
         meters = List.copyOf(progress);
         warning = !show.contains(Display.RISK) ? null :
@@ -91,7 +89,27 @@ public final class View {
     private Meter skill(Skill skill, int level) {
         int goal = Experience.getXpForLevel(level), xp = facts.xp(skill);
         String label = skill.getName() + " " + facts.level(skill) + "/" + level;
-        return new Meter(MINT, label, xp >= goal ? "Reached" : number(goal - xp) + " XP left", xp, goal);
+        return new Meter(MINT, label, xp >= goal ? "Reached" : number(goal - xp) + " XP left", xp, goal,
+            Glyph.SPARK, null);
+    }
+
+    private Meter counterMeter(Counter counter) {
+        int target = counter.target(facts);
+        Integer current = facts.readings.get(counter);
+        Integer amount = target == 0 ? Integer.valueOf(1) : current;
+        String value = target == 0 ? "Unlocked" : (current == null ? "—" : number(current)) + " / " + number(target);
+        Color color = MINT;
+        Glyph glyph = null;
+        String shortLabel = null;
+        if (counter.room != null) {
+            switch (counter.room) {
+                case TELE: glyph = Glyph.LAYERS; shortLabel = "Tele"; color = BLUE; break;
+                case GRAVE: glyph = Glyph.SKULL; shortLabel = "Grave"; color = SOFT; break;
+                case ENCHANT: glyph = Glyph.GEM; shortLabel = "Enchant"; break;
+                case ALCH: glyph = Glyph.FLASK; shortLabel = "Alch"; color = GOLD; break;
+            }
+        }
+        return new Meter(color, counter.label, value, amount, Math.max(1, target), glyph, shortLabel);
     }
 
     private String bearing() {
