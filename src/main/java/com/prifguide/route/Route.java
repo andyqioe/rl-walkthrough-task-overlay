@@ -63,6 +63,7 @@ public final class Route {
         steps.addAll(Mta.ALL);
         steps.addAll(Skilling.ALL);
         steps.addAll(Combats.ALL);
+        steps.addAll(Finale.ALL);
         return List.copyOf(steps);
     }
 
