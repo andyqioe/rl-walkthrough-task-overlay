@@ -1,6 +1,7 @@
 package com.prifguide.render;
 
 import com.prifguide.render.ui.CardRow.Meter;
+import com.prifguide.render.ui.OverlayStyle;
 import com.prifguide.route.Counter;
 import com.prifguide.route.Facts;
 import com.prifguide.route.Journey;
@@ -22,15 +23,21 @@ public final class View {
     final int laps, target, goldMillions;
     final boolean later, manual;
     final Set<Display> show;
+    final OverlayStyle style;
     final List<Meter> meters;
     final String warning, bearing, tripInfo, supplies;
 
     public View(Journey j, Set<Display> show) {
+        this(j, new DisplaySettings(show, OverlayStyle.DEFAULT));
+    }
+
+    public View(Journey j, DisplaySettings settings) {
         Facts f = j.facts();
         this.facts = f;
         this.selected = j.selected();
         this.step = j.guidance();
-        this.show = Set.copyOf(show);
+        show = settings.visible;
+        style = settings.style;
         done = j.done();
         manual = j.isManual(selected);
         laps = j.laps();

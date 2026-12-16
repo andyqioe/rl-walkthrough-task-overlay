@@ -1,10 +1,12 @@
 package com.prifguide.render;
 
 import com.prifguide.data.Waypoint;
+import com.prifguide.render.ui.OverlayStyle;
 import com.prifguide.render.ui.Theme;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.Shape;
@@ -168,17 +170,23 @@ public final class Markers extends Overlay {
             Theme.highlight(g, hull(), HULL_FILL, Theme.GOLD);
             if (view.show.contains(Display.LABEL)) {
                 Point p = Perspective.localToCanvas(client, local, world.getPlane(), 55);
-                if (p != null) {
-                    g.setFont(Theme.SMALL);
-                    int w = g.getFontMetrics().stringWidth(view.step.waypoint.label);
-                    g.setColor(Theme.INK);
-                    g.fillRoundRect(p.getX() - w / 2 - 6, p.getY() - 15, w + 12, 21, 8, 8);
-                    g.setColor(Theme.MINT);
-                    g.drawString(view.step.waypoint.label, p.getX() - w / 2, p.getY());
-                }
+                if (p != null) drawLabel(g, view.step.waypoint.label, p, view.style);
             }
         } finally { g.dispose(); }
         return null;
+    }
+
+    static void drawLabel(Graphics2D g, String text, Point point, OverlayStyle style) {
+        g.setFont(style.small);
+        FontMetrics metrics = g.getFontMetrics();
+        int width = metrics.stringWidth(text);
+        int x = point.getX() - width / 2, y = point.getY();
+        if (!style.textOnly) {
+            g.setColor(Theme.INK);
+            g.fillRoundRect(x - 6, y - metrics.getAscent() - 3, width + 12, metrics.getHeight() + 6, 8, 8);
+        }
+        g.setColor(Theme.MINT);
+        Theme.drawText(g, text, x, y, style.textOnly);
     }
 
     static double pointerScale(double tiles, double zoom) {
