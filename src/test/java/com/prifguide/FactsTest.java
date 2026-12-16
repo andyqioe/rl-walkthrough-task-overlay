@@ -1,7 +1,7 @@
 package com.prifguide;
 
 import com.prifguide.route.Facts;
-import com.prifguide.route.JourneyTest;
+import com.prifguide.route.TestPlayer;
 import java.lang.reflect.Proxy;
 import java.util.Map;
 import net.runelite.api.Client;
@@ -53,13 +53,13 @@ class FactsTest {
     }
 
     @Test void alternativeFollowsOnlyInArenaHint() {
-        Facts f = JourneyTest.facts(2780, 9560);
+        Facts f = TestPlayer.facts(2780, 9560);
         assertEquals(11157, f.point.getRegionID());
         f.arenaHint = new WorldPoint(2801, 9567, 3);
-        assertEquals(f.arenaHint, JourneyTest.step("alternative", f).waypoint.tile);
+        assertEquals(f.arenaHint, TestPlayer.step("alternative", f).waypoint.tile);
         f.arenaHint = new WorldPoint(3090, 3475, 0);
-        assertNull(JourneyTest.step("alternative", f).waypoint);
+        assertNull(TestPlayer.step("alternative", f).waypoint);
         f.point = new WorldPoint(2809, 3193, 0);
-        assertEquals("Cap’n Izzy", JourneyTest.step("alternative", f).waypoint.label);
+        assertEquals("Cap’n Izzy", TestPlayer.step("alternative", f).waypoint.label);
     }
 }

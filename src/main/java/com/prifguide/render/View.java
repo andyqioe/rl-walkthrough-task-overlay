@@ -23,10 +23,11 @@ public final class View {
     final List<Meter> meters = new ArrayList<>();
     final String warning, bearing, tripInfo, supplies;
 
-    public View(Facts f, Journey j, Step step, Set<Display> show) {
+    public View(Journey j, Set<Display> show) {
+        Facts f = j.facts();
         this.facts = f;
         this.selected = j.selected();
-        this.step = step;
+        this.step = j.guidance();
         this.show = Set.copyOf(show);
         done = j.done();
         manual = j.isManual(selected);

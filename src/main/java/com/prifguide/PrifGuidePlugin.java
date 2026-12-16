@@ -1,5 +1,6 @@
 package com.prifguide;
 
+import static com.prifguide.CharacterProgress.GROUP;
 import com.prifguide.render.Art;
 import com.prifguide.render.Display;
 import com.prifguide.render.GuideOverlay;
@@ -33,7 +34,6 @@ import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
     description = "A UIM checklist, waypoints and progress for the Wilderness Agility chapter",
     tags = {"uim", "agility", "guide", "prifddinas", "wilderness"})
 public final class PrifGuidePlugin extends Plugin {
-    private static final String GROUP = "prifguide";
     @Inject private Client client;
     @Inject private ClientThread clientThread;
     @Inject private ClientToolbar toolbar;
@@ -100,8 +100,7 @@ public final class PrifGuidePlugin extends Plugin {
 
         // Owned by the client thread after startup.
         private Set<Display> visible;
-        private Journey journey;
-        private String profile, saved;
+        private CharacterProgress progress;
 
         Session() {
             visible = readDisplay();
@@ -126,9 +125,10 @@ public final class PrifGuidePlugin extends Plugin {
         private void edit(String key, Consumer<Journey> change) {
             if (key == null) return;
             clientThread.invokeLater(() -> {
-                if (active != this || !key.equals(profile) || !key.equals(config.getRSProfileKey())) return;
-                change.accept(journey);
-                save();
+                if (active != this || progress == null || !key.equals(progress.profile)
+                    || !key.equals(config.getRSProfileKey())) return;
+                change.accept(progress.journey);
+                progress.save();
                 render();
             });
         }
@@ -138,35 +138,24 @@ public final class PrifGuidePlugin extends Plugin {
             String key = config.getRSProfileKey();
             ItemContainer inv = client.getItemContainer(InventoryID.INV);
             if (local == null || key == null || inv == null) return;
-            if (!key.equals(profile)) {
-                profile = key;
-                saved = config.getConfiguration(GROUP, key, "journey");
-                journey = Journey.load(saved);
-            }
-            journey.observe(RuneLiteReader.read(client, local.getWorldLocation(), inv));
-            save();
+            if (progress == null || !key.equals(progress.profile))
+                progress = new CharacterProgress(config, key);
+            progress.journey.observe(RuneLiteReader.read(client, local.getWorldLocation(), inv));
+            progress.save();
             render();
         }
 
-        private void save() {
-            String value = journey.encode();
-            if (value.equals(saved)) return;
-            config.setConfiguration(GROUP, profile, "journey", value);
-            saved = value;
-        }
-
         private void render() {
-            if (profile == null || client.getGameState() != GameState.LOGGED_IN) return;
-            View view = new View(journey.facts(), journey, journey.guidance(), visible);
+            if (progress == null || client.getGameState() != GameState.LOGGED_IN) return;
+            View view = new View(progress.journey, visible);
             markers.update(view);
             hud.update(view);
-            publish(profile, view);
+            publish(progress.profile, view);
         }
 
         private void disconnect() {
-            if (profile == null) return;
-            profile = null;
-            journey = null;
+            if (progress == null) return;
+            progress = null;
             publish(null, null);
         }
 

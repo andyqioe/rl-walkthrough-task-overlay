@@ -7,27 +7,10 @@ import net.runelite.api.Experience;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import org.junit.jupiter.api.Test;
+import static com.prifguide.route.TestPlayer.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-public class JourneyTest {
-    public static Facts facts(int x, int y) {
-        Facts f = new Facts();
-        f.point = new WorldPoint(x, y, 0);
-        f.xp.put(Skill.AGILITY, Experience.getXpForLevel(52));
-        f.xp.put(Skill.THIEVING, Experience.getXpForLevel(50));
-        f.coins = 160_000;
-        f.knife = true;
-        f.food = 24;
-        return f;
-    }
-
-    public static Step step(String id, Facts f) {
-        Journey j = new Journey();
-        j.select(Route.lookup(id));
-        j.observe(f);
-        return j.guidance();
-    }
-
+class JourneyTest {
     @Test void uniqueTasksWithValidMapAndXpData() {
         Set<String> ids = new HashSet<>();
         Stream.concat(Route.MAIN.stream(), Route.EXTRAS.stream()).forEach(s -> {
@@ -81,7 +64,7 @@ public class JourneyTest {
         j.observe(f);
         j.observe(f);
         assertEquals(1, j.laps());
-        j.disconnect();
+        j = Journey.load(j.encode());
         f.streak = 81;
         j.observe(f);
         f.tickets = 0;

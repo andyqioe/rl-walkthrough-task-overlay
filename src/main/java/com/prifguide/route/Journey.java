@@ -56,11 +56,6 @@ public final class Journey {
         if (latest.goalMet()) reached("goal");
     }
 
-    public void disconnect() {
-        course.reset();
-        latest = null;
-    }
-
     public void select(Step step) { selected = step; }
 
     public void setGoldMillions(int millions) {
