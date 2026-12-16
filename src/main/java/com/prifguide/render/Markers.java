@@ -30,6 +30,8 @@ import net.runelite.client.ui.overlay.worldmap.WorldMapPoint;
 import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
 
 public final class Markers extends Overlay {
+    private static final Color TILE_FILL = new Color(97, 227, 197, 51);
+    private static final Color HULL_FILL = new Color(255, 203, 114, 45);
     private final Client client;
     private final WorldMapPointManager map;
     private final WalkPath pathfinder = new WalkPath();
@@ -146,9 +148,8 @@ public final class Markers extends Overlay {
         WorldView world = client.getTopLevelWorldView();
         LocalPoint local = LocalPoint.fromWorld(world, view.step.waypoint.tile);
         if (local == null) return null;
-        Graphics2D g = (Graphics2D) graphics.create();
+        Graphics2D g = Theme.copy(graphics);
         try {
-            Theme.prepare(g);
             g.setStroke(new BasicStroke(2f));
             for (WorldPoint tile : trail) {
                 LocalPoint loc = LocalPoint.fromWorld(world, tile);
@@ -162,21 +163,9 @@ public final class Markers extends Overlay {
                 }
             }
             if (view.show.contains(Display.TILE)) {
-                Polygon poly = Perspective.getCanvasTilePoly(client, local);
-                if (poly != null) {
-                    g.setColor(new Color(97, 227, 197, 51));
-                    g.fill(poly);
-                    g.setColor(Theme.MINT);
-                    g.draw(poly);
-                }
+                Theme.highlight(g, Perspective.getCanvasTilePoly(client, local), TILE_FILL, Theme.MINT);
             }
-            Shape hull = hull();
-            if (hull != null) {
-                g.setColor(new Color(255, 203, 114, 45));
-                g.fill(hull);
-                g.setColor(Theme.GOLD);
-                g.draw(hull);
-            }
+            Theme.highlight(g, hull(), HULL_FILL, Theme.GOLD);
             if (view.show.contains(Display.LABEL)) {
                 Point p = Perspective.localToCanvas(client, local, world.getPlane(), 55);
                 if (p != null) {
@@ -209,9 +198,8 @@ public final class Markers extends Overlay {
         Point a = Perspective.localToMinimap(client, origin);
         Point b = Perspective.localToMinimap(client, dest);
         if (a == null || b == null) return;
-        Graphics2D g = (Graphics2D) graphics.create();
+        Graphics2D g = Theme.copy(graphics);
         try {
-            Theme.prepare(g);
             g.translate(b.getX(), b.getY());
             g.rotate(Math.atan2(b.getY() - a.getY(), b.getX() - a.getX()));
             Shape marker = scale == 1.0 ? new java.awt.geom.Ellipse2D.Float(-4, -4, 8, 8)

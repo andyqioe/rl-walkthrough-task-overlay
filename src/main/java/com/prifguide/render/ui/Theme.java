@@ -2,8 +2,10 @@ package com.prifguide.render.ui;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 
 /** Shared paint settings for cards, Swing controls and map markers. */
 public final class Theme {
@@ -21,6 +23,21 @@ public final class Theme {
     public static final Font SMALL = new Font(Font.SANS_SERIF, Font.BOLD, 11);
     public static final Font BODY = new Font(Font.SANS_SERIF, Font.PLAIN, 13);
     public static final Font TITLE = BODY.deriveFont(Font.BOLD, 15f);
+
+    /** The caller disposes the copy after drawing. */
+    public static Graphics2D copy(Graphics source) {
+        Graphics2D copy = (Graphics2D) source.create();
+        prepare(copy);
+        return copy;
+    }
+
+    public static void highlight(Graphics2D g, Shape shape, Color fill, Color outline) {
+        if (shape == null) return;
+        g.setColor(fill);
+        g.fill(shape);
+        g.setColor(outline);
+        g.draw(shape);
+    }
 
     public static void prepare(Graphics2D g) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
