@@ -27,8 +27,10 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.PluginChanged;
+import net.runelite.client.events.PluginMessage;
 import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
@@ -50,6 +52,7 @@ public final class PrifGuidePlugin extends Plugin {
     @Inject private PluginManager plugins;
     @Inject private Client client;
     @Inject private ClientThread clientThread;
+    @Inject private EventBus events;
     @Inject private ItemManager items;
     @Inject private ClientToolbar toolbar;
     @Inject private OverlayManager overlays;
@@ -85,6 +88,11 @@ public final class PrifGuidePlugin extends Plugin {
             session.warned = false;
             session.render();
         });
+    }
+
+    @Subscribe public void onPluginMessage(PluginMessage event) {
+        Session session = active;
+        if (session != null) session.markers.onPluginMessage(event);
     }
 
     @Override protected void shutDown() {
@@ -131,7 +139,7 @@ public final class PrifGuidePlugin extends Plugin {
 
     private final class Session {
         private final GuideOverlay hud = new GuideOverlay(PrifGuidePlugin.this, items::getImage);
-        private final Markers markers = new Markers(PrifGuidePlugin.this, client, map, outlines);
+        private final Markers markers = new Markers(PrifGuidePlugin.this, client, map, events, outlines);
         private final GuidePanel panel;
         private final NavigationButton nav;
 

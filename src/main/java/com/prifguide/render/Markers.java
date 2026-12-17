@@ -29,6 +29,8 @@ import net.runelite.api.WallObject;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.eventbus.EventBus;
+import net.runelite.client.events.PluginMessage;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
@@ -44,6 +46,7 @@ public final class Markers extends Overlay {
     private final WorldMapPointManager map;
     private final ModelOutlineRenderer outlines;
     private final WalkPath pathfinder = new WalkPath();
+    private final DistantRoute distant;
     private WorldMapPoint pin;
     private View view;
     private BufferedImage label;
@@ -57,11 +60,17 @@ public final class Markers extends Overlay {
         this(plugin, client, map, null);
     }
 
-    public Markers(Plugin plugin, Client client, WorldMapPointManager map, ModelOutlineRenderer outlines) {
+    public Markers(Plugin plugin, Client client, WorldMapPointManager map, EventBus events) {
+        this(plugin, client, map, events, null);
+    }
+
+    public Markers(Plugin plugin, Client client, WorldMapPointManager map, EventBus events,
+                   ModelOutlineRenderer outlines) {
         super(plugin);
         this.client = client;
         this.map = map;
         this.outlines = outlines;
+        distant = new DistantRoute(events);
         setPosition(OverlayPosition.DYNAMIC);
         setLayer(OverlayLayer.ABOVE_SCENE);
         minimap = new Overlay(plugin) {
@@ -72,6 +81,10 @@ public final class Markers extends Overlay {
                 return null;
             }
         };
+    }
+
+    public void onPluginMessage(PluginMessage message) {
+        distant.accept(message);
     }
 
     public void update(View v) {
@@ -86,6 +99,9 @@ public final class Markers extends Overlay {
         npc = null;
         trail = List.of();
         Waypoint waypoint = v == null ? null : v.waypoint;
+        boolean walk = waypoint != null && !waypoint.offshore && v.show.contains(Display.PATH);
+        if (!walk || v.sceneTarget == null || previous == null || !v.sceneTarget.equals(previous.sceneTarget))
+            distant.clear();
         // The screen position changes each frame, but the pill only changes with its content or style.
         if (waypoint == null || v.sceneTarget == null || !v.show.contains(Display.LABEL)) label = null;
         else if (label == null || !v.style.equals(previous.style)
@@ -109,12 +125,12 @@ public final class Markers extends Overlay {
         if (target == null) return;
         boolean highlight = v.show.contains(Display.HIGHLIGHT) && (waypoint.hasNpcs() || !waypoint.objects.isEmpty())
             && target.distanceTo(v.facts.point) < 60;
-        boolean walk = !waypoint.offshore && v.show.contains(Display.PATH);
         if ((!highlight && !walk) || !active()) return;
         WorldView world = client.getTopLevelWorldView();
         if (walk) {
-            trail = pathDots(pathfinder.find(world, v.facts.point, target), target,
-                entity != null || v.show.contains(Display.TILE));
+            List<WorldPoint> path = pathfinder.find(world, v.facts.point, target, () -> world.isInstance()
+                ? List.of() : distant.walkingLeg(v.facts.point, target, client.getTickCount()));
+            trail = pathDots(path, target, entity != null || v.show.contains(Display.TILE));
         }
         if (!highlight) return;
         if (waypoint.hasNpcs()) {

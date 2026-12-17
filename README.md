@@ -59,7 +59,7 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 - When RuneLite reports that the selected quest has changed from unfinished to finished, Prif Guide checks all eligible steps for that quest and selects the next unfinished step. It skips checked steps across chapters and stays within Route or Extras. At the end of the list, it stays on the completed step.
 - If the next step is another quest, click **Start Quest Helper** when ready. Stopping the helper manually, importing past completions at login or completing a previously selected quest keeps your current selection. Manual overrides and separate objectives keep their checkmarks.
 - Hover over a title to see which helper it opens. **Check manually** means the row has a separate objective such as a diary task or a purchase. There are 218 linked steps across 154 quests and miniquests. Of those steps, 200 support automatic checks and 18 keep manual checks. Recipe for Disaster uses a separate check for each branch.
-- Steps without a target clear the old markers. Walking dots require a nearby destination on the loaded collision map. In an instance, the path needs a live target or an unambiguous room on your plane. Quest Helper handles puzzles and dialogue choices.
+- Steps without a target clear the old markers. Walking dots can lead toward a destination beyond the loaded scene. In an instance, the path needs a live target or an unambiguous room on your plane. Quest Helper handles puzzles and dialogue choices.
 
 ### Required quest items
 
@@ -73,7 +73,8 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 
 ## Reading the guide
 
-- **Colored dots** show a walking path on the loaded collision map. Gold outlines identify matching objects and NPCs on walkthrough steps. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
+- **Colored dots** show the shortest walk across the loaded terrain on your plane. For distant pins, Prif Guide asks [Shortest Path](https://github.com/Skretzo/shortest-path/blob/master/docs/Cross-plugin-communication.md) for a route without changing its displayed path. If that plugin is unavailable or has no walking route yet, the dots lead to the closest reachable tile to the pin and update as you move. This local fallback can miss detours around distant obstacles.
+- **Destination markers** appear when the target comes into view. Gold outlines identify matching objects and NPCs on walkthrough steps. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
 - **XP** uses the current base skill XP and RuneLite's level table. In Wilderness Agility, the first milestone needs 52 Agility and 160,000 carried GP. The main goal needs 70 Agility and 10 million GP across inventory and the LMS coffer. Under **Store spare coins** or **Check both goals**, select 15m or 20m to track a stretch target.
 - **Arena points** use the visible training room or lobby balances. A dash means the value is unavailable. After Bones to Peaches unlocks, its cost comes off the remaining targets. The route defers the rune pouch and mud rune to Smithing and the optional Master wand to Slayer.
 - **Item and combat goals** use the active step’s inventory stacks or combat level. Loose inventory counts exclude supplies in the rune pouch, ship cargo and other storage. XP and inventory meters do not mark quests or purchases complete.
@@ -141,7 +142,7 @@ The [map checker](tools/check_map.py) reads the [compiled waypoints](tools/MapSi
 | Other land tile | 117 | Walking connection within two tiles on the specified plane |
 | Offshore | 9 | Nonzero sea-map entry at the destination. No walking line across water |
 
-These checks cover the walkthrough’s static waypoints. They cannot establish a complete route, the current position of a moving NPC, a quest-dependent spawn or a navigable sailing course. Local paths use the collision map on the current plane. Distant pins give direction until their area loads. Instances suppress static walkthrough paths and scene markers. The built-in quest steps cover starts and key checkpoints. Live MTA widget timing and the full route still need in-game testing.
+These checks cover the walkthrough’s static waypoints. They cannot establish a complete route, the current position of a moving NPC, a quest-dependent spawn or a navigable sailing course. Walking dots stop at the limits of the live collision map on the current plane. Instances suppress static walkthrough paths and scene markers. The built-in quest steps cover starts and key checkpoints. Live MTA widget timing and the full route still need in-game testing.
 
 ### Chapter notes and sources
 
