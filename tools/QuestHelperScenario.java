@@ -9,6 +9,7 @@ import com.questhelper.managers.QuestContainerManager;
 import com.questhelper.managers.QuestManager;
 import com.questhelper.helpers.quests.cooksassistant.CooksAssistant;
 import com.questhelper.helpers.quests.twilightspromise.TwilightsPromise;
+import com.questhelper.helpers.quests.witchshouse.WitchsHouse;
 import com.questhelper.questhelpers.QuestHelper;
 import com.questhelper.questinfo.QuestHelperQuest;
 import com.questhelper.requirements.item.ItemRequirement;
@@ -42,6 +43,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Loaded with the installed Hub JAR. Simulate selection without starting a game client. */
 public final class QuestHelperScenario extends QuestHelperPlugin implements Callable<Void> {
     private static final class Cook extends CooksAssistant {
+        QuestStep root;
+        @Override public QuestStep getCurrentStep() { return root; }
+    }
+
+    private static final class Witch extends WitchsHouse {
         QuestStep root;
         @Override public QuestStep getCurrentStep() { return root; }
     }
@@ -118,6 +124,7 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         assertEquals(kitchen, QuestHelperBridge.read(this).waypoint.tile);
         selected = null;
         assertNull(QuestHelperBridge.read(this));
+        checkWitchItems();
         checkLiveTargets();
         checkLaunches();
         return null;
@@ -214,6 +221,10 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         List<QuestItem> first = bridge.read(this, true).items;
         assertEquals(4, first.size());
         assertEquals("2 x Coins", first.get(0).label);
+        assertEquals("Coins", first.get(0).name);
+        assertEquals(2, first.get(0).quantity);
+        assertEquals(995, first.get(0).itemId);
+        assertFalse(first.get(0).mustBeEquipped);
         assertEquals(QuestItem.Scope.STEP, first.get(0).scope);
         assertEquals(QuestItem.Status.MISSING, first.get(0).status);
         for (int i = 1; i < first.size(); i++) {
@@ -224,6 +235,7 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         List<QuestItem> next = bridge.read(this, true).items;
         assertEquals(QuestItem.Status.MET, next.get(0).status);
         assertEquals("1 x Bucket of milk", next.get(3).label);
+        assertEquals(1927, next.get(3).itemId, "An alternate inventory match keeps the primary sprite");
         assertEquals(QuestItem.Status.MET, next.get(3).status, "Alternate bucket ID");
         assertEquals(QuestItem.Status.MISSING, first.get(0).status);
         assertTrue(bridge.read(this, false).items.isEmpty());
@@ -233,6 +245,19 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         QuestItem pot = bridge.read(this, true).items.get(0);
         assertEquals(QuestItem.Scope.SECTION, pot.scope);
         assertEquals("1 x Pot", pot.label);
+        assertEquals(1931, pot.itemId);
+        assertEquals(1, pot.quantity);
+
+        DetailedQuestStep equipment = new DetailedQuestStep(selected, "Wear the gloves.");
+        ItemRequirement gloves = new ItemRequirement("Gloves", 1059).equipped();
+        gloves.setDisplayItemId(1065);
+        equipment.addRequirement(gloves);
+        selected.root = equipment;
+        QuestItem gear = bridge.read(this, true).items.get(0);
+        assertEquals(1065, gear.itemId);
+        assertEquals("Gloves", gear.name);
+        assertEquals("1 x Gloves (equip)", gear.label);
+        assertTrue(gear.mustBeEquipped);
 
         DetailedQuestStep choice = new DetailedQuestStep(selected, "Choose an ingredient.");
         choice.addRequirement(new ItemRequirements(LogicType.OR, "",
@@ -240,9 +265,50 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         selected.root = choice;
         QuestItem group = bridge.read(this, true).items.get(0);
         assertEquals("1 x Egg or 1 x Milk", group.label);
+        assertEquals(group.label, group.name);
+        assertEquals(-1, group.itemId, "The first choice cannot represent the group");
+        assertEquals(0, group.quantity);
         assertEquals(QuestItem.Status.MET, group.status);
         choice.hideRequirements = true;
         assertTrue(bridge.read(this, true).items.stream().allMatch(i -> i.scope == QuestItem.Scope.QUEST));
+    }
+
+    private void checkWitchItems() throws Exception {
+        Witch witch = new Witch();
+        witch.setQuest(QuestHelperQuest.WITCHS_HOUSE);
+        witch.loadSteps();
+        manager.active = witch;
+        List<QuestItem> items = QuestHelperBridge.read(this).items;
+        assertEquals(3, items.size());
+        assertEquals("Cheese (multiple if you mess up)", items.get(0).name);
+        assertEquals(1985, items.get(0).itemId);
+        assertEquals("Leather gloves", items.get(1).name);
+        assertEquals(1059, items.get(1).itemId);
+        assertTrue(items.get(1).mustBeEquipped);
+        // Quest Helper gives its general combat advice an illustrative item ID.
+        assertEquals(QuestItem.Status.UNKNOWN, items.get(2).status);
+        assertEquals(-1, items.get(2).itemId);
+        assertEquals(0, items.get(2).quantity);
+
+        witch.root = witch.getPanels().stream().flatMap(panel -> panel.getSteps().stream())
+            .filter(step -> String.join(" ", step.getText()).contains("mouse hole")).findFirst().orElseThrow();
+        QuestContainerManager.getInventoryData().update(3, new Item[]{new Item(1985, 1), new Item(1059, 1)});
+        items = QuestHelperBridge.read(this).items;
+        assertEquals(4, items.size());
+        assertEquals(QuestItem.Scope.STEP, items.get(0).scope);
+        assertEquals(QuestItem.Status.MET, items.get(0).status);
+        assertEquals(1985, items.get(0).itemId);
+        assertEquals(QuestItem.Scope.STEP, items.get(1).scope);
+        assertEquals(2410, items.get(1).itemId);
+        assertEquals(QuestItem.Status.MISSING, items.get(1).status);
+        assertEquals(QuestItem.Scope.QUEST, items.get(2).scope);
+        assertEquals(QuestItem.Status.MISSING, items.get(2).status, "Carrying gloves does not equip them");
+        QuestContainerManager.getInventoryData().update(4, new Item[]{new Item(1985, 1), new Item(2410, 1)});
+        QuestContainerManager.getEquippedData().update(4, new Item[]{new Item(1059, 1)});
+        items = QuestHelperBridge.read(this).items;
+        assertEquals(QuestItem.Status.MET, items.get(1).status);
+        assertEquals(QuestItem.Status.MET, items.get(2).status);
+        manager.active = null;
     }
 
     private void checkLaunches() throws Exception {

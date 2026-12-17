@@ -11,8 +11,10 @@ import java.util.StringJoiner;
 import net.runelite.api.Client;
 import static com.prifguide.quest.QuestHelperBridge.clean;
 
-/** Client-thread adapter for the optional Hub plugin. Only labels and status leave this class. */
+/** Client-thread adapter for the optional Hub plugin. Only immutable snapshots leave this class. */
 final class QuestItems {
+    private static final String EQUIP = " (equip)";
+
     // DetailedQuestStep exposes this option as a public field without a getter.
     private static final ClassValue<Optional<Field>> HIDE = new ClassValue<>() {
         @Override protected Optional<Field> computeValue(Class<?> type) {
@@ -69,15 +71,36 @@ final class QuestItems {
             // expose isActualItem(). A false value denotes a note or unspecified quantity.
             Object actual = optional(item, "isActualItem");
             if (!(actual instanceof Boolean) || Boolean.FALSE.equals(optional(item, "shouldDisplayText", client))) continue;
-            String label = label(item);
-            if (label.isEmpty() || items.containsKey(label)) continue;
+            String text = displayText(item);
+            if (text.isEmpty()) continue;
+            boolean equip = Boolean.TRUE.equals(optional(item, "mustBeEquipped"));
+            if (equip && text.endsWith(EQUIP)) text = text.substring(0, text.length() - EQUIP.length());
+            String label = equip ? text + EQUIP : text;
+            if (items.containsKey(label)) continue;
             Object met = Boolean.TRUE.equals(actual) ? optional(item, "check", client) : null;
             Status status = !(met instanceof Boolean) ? Status.UNKNOWN : (boolean) met ? Status.MET : Status.MISSING;
-            items.put(label, new QuestItem(scope, label, status));
+            // A combined requirement inherits its first child's ID, even for an OR choice.
+            boolean single = (boolean) actual && optional(item, "getLogicType") == null
+                && optional(item, "getItemRequirements") == null;
+            int itemId = single ? spriteId(item) : -1;
+            int quantity = single ? nonnegative(optional(item, "getQuantity"), 0) : 0;
+            // Remove only the exact count reported by the helper. Keep qualifiers in the display text.
+            String prefix = quantity + " x ";
+            String name = quantity > 0 && text.startsWith(prefix) ? text.substring(prefix.length()) : text;
+            items.put(label, new QuestItem(scope, label, status, itemId, quantity, name, equip));
         }
     }
 
-    private static String label(Object item) {
+    private static int spriteId(Object item) {
+        int display = nonnegative(optional(item, "getDisplayItemId"), -1);
+        return display >= 0 ? display : nonnegative(optional(item, "getId"), -1);
+    }
+
+    private static int nonnegative(Object value, int fallback) {
+        return value instanceof Integer && (int) value >= 0 ? (int) value : fallback;
+    }
+
+    private static String displayText(Object item) {
         String text = clean(optional(item, "getDisplayText"));
         if (text.isEmpty()) {
             // Keep a choice of alternatives together. Its parent checks the entire group.
@@ -89,7 +112,7 @@ final class QuestItems {
             }
             text = parts.toString();
         }
-        return !text.isEmpty() && Boolean.TRUE.equals(optional(item, "mustBeEquipped")) ? text + " (equip)" : text;
+        return text;
     }
 
     private static Iterable<?> entries(Object value) {

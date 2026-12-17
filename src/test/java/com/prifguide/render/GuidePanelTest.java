@@ -603,11 +603,15 @@ class GuidePanelTest {
         Facts f = TestPlayer.facts(3302, 3116);
         Journey j = new Journey();
         GuideCard sidebar = GuideCard.sidebar();
+        LedgerCard ledger = new LedgerCard(new LedgerIcons(id -> null));
         Stream.concat(Route.MAIN.stream(), Route.EXTRAS.stream()).forEach(s -> {
             j.select(s);
             View v = snapshot(j, f, EnumSet.allOf(Display.class));
             BufferedImage img = sidebar.render(v);
             assertTrue(img.getHeight() < 450, s.id);
+            BufferedImage hud = ledger.render(v);
+            assertEquals(222, hud.getWidth(), s.id);
+            assertTrue(hud.getHeight() < 450, s.id);
             Graphics2D g = img.createGraphics();
             for (String line : CardRenderer.wrap(g.getFontMetrics(Theme.BODY), s.instruction, 191))
                 assertTrue(g.getFontMetrics(Theme.BODY).stringWidth(line) <= 191, line);
@@ -668,11 +672,12 @@ class GuidePanelTest {
 
     private static void writePreview(String name, String leftTitle, BufferedImage left,
                                      String rightTitle, BufferedImage right, List<View> samples) {
-        GuideCard hud = GuideCard.hud();
+        LedgerCard hud = new LedgerCard(new LedgerIcons(id -> null));
         BufferedImage[] overlays = samples.stream().map(hud::render).toArray(BufferedImage[]::new);
         int height = 40;
         for (BufferedImage overlay : overlays) height += overlay.getHeight() + 16;
-        BufferedImage img = new BufferedImage(782, Math.max(height, 40 + Math.min(right.getHeight(), 920)), BufferedImage.TYPE_INT_RGB);
+        int panelHeight = name.equals("preview") ? right.getHeight() + 16 : Math.min(right.getHeight(), 920);
+        BufferedImage img = new BufferedImage(782, Math.max(height, 40 + panelHeight), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         try {
             Theme.prepare(g);

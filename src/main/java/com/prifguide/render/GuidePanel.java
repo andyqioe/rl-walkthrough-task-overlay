@@ -143,7 +143,7 @@ public final class GuidePanel extends PluginPanel {
     }
 
     private boolean collapsible() {
-        // Tide already shows the complete step on screen. Keep more checklist items in view.
+        // Show details keeps the full instruction and all readings accessible from the checklist.
         return tab == 0 && !view.followingQuest && theme == GlassTheme.TIDE && display.visible.contains(Display.HUD)
             && display.visible.contains(Display.INSTRUCTION) && !display.style.textOnly;
     }
@@ -389,7 +389,12 @@ public final class GuidePanel extends PluginPanel {
             if (d == Display.HUD) add(caption(WIDTH, "ON SCREEN", theme.accent));
             if (d == Display.BEARING) add(caption(WIDTH, "NAVIGATION", theme.accent));
             if (d == Display.CHECKED) add(caption(WIDTH, "CHECKLIST", theme.accent));
-            add(widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d))));
+            JButton toggle = widgets.toggle(WIDTH, d.label, display.visible.contains(d), () -> changeDisplay(display.toggle(d)));
+            if (d == Display.LEDGER)
+                toggle.setToolTipText("Use a compact HUD with RuneScape headings and item icons. Turn off for the glass HUD.");
+            if (d == Display.QUEST_WIDE)
+                toggle.setToolTipText("Include supplies for the whole quest below the current step. The sidebar always lists both.");
+            add(toggle);
             if (d == Display.HUD) {
                 OverlayStyle style = display.style;
                 JButton plain = widgets.toggle(WIDTH, "Text only", style.textOnly, () ->

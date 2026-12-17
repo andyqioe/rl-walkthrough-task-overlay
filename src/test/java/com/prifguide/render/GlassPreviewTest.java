@@ -32,6 +32,7 @@ class GlassPreviewTest {
             GuideCard hud = GuideCard.hud();
             // Hide completed steps to keep the active purchase in the visible part of the checklist.
             EnumSet<Display> visible = EnumSet.allOf(Display.class);
+            visible.remove(Display.LEDGER);
             visible.remove(Display.CHECKED);
             for (GlassTheme theme : GlassTheme.values()) {
                 DisplaySettings settings = new DisplaySettings(visible, OverlayStyle.DEFAULT.withTheme(theme));

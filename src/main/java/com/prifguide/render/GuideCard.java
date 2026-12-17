@@ -18,7 +18,7 @@ import static com.prifguide.render.ui.Theme.*;
 /** Arrange a walkthrough snapshot without changing the route or its progress. */
 final class GuideCard {
     static final int SIDEBAR_WIDTH = 213;
-    private static final int HUD_ITEM_LIMIT = 4;
+    static final int HUD_ITEM_LIMIT = 4;
     private final CardRenderer renderer;
     private final boolean sidebar;
     private OverlayStyle sidebarStyle = OverlayStyle.DEFAULT;
@@ -103,9 +103,7 @@ final class GuideCard {
         for (int i = 0; i < count; i++) {
             QuestItem item = items.get(i);
             if (previous != item.scope) {
-                String heading = item.scope == QuestItem.Scope.STEP ? "Required now"
-                    : item.scope == QuestItem.Scope.SECTION ? "Section items" : "Quest items";
-                rows.add(new Text(heading, style.small, TEXT, line));
+                rows.add(new Text(itemHeading(item.scope), style.small, TEXT, line));
                 previous = item.scope;
             }
             switch (item.status) {
@@ -116,5 +114,10 @@ final class GuideCard {
         }
         if (count < items.size())
             rows.add(new Text("+" + (items.size() - count) + " more in sidebar", style.small, SOFT, line));
+    }
+
+    static String itemHeading(QuestItem.Scope scope) {
+        return scope == QuestItem.Scope.STEP ? "Required now"
+            : scope == QuestItem.Scope.SECTION ? "Section items" : "Quest items";
     }
 }

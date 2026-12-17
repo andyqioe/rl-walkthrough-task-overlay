@@ -7,6 +7,8 @@ import java.util.List;
 public final class QuestGuidance {
     public final String name;
     public final String instruction;
+    /** The current step without any parent section introduction. */
+    public final String action;
     public final Waypoint waypoint;
     /** Live RuneLite references stay on the client thread. Only the position goes into View. */
     public final QuestEntity entity;
@@ -21,8 +23,14 @@ public final class QuestGuidance {
     }
 
     QuestGuidance(String name, String instruction, Waypoint waypoint, QuestEntity entity, List<QuestItem> items) {
+        this(name, instruction, instruction, waypoint, entity, items);
+    }
+
+    QuestGuidance(String name, String instruction, String action, Waypoint waypoint, QuestEntity entity,
+                  List<QuestItem> items) {
         this.name = name;
         this.instruction = instruction;
+        this.action = action.isEmpty() ? instruction : action;
         this.waypoint = waypoint;
         this.entity = entity;
         this.items = List.copyOf(items);

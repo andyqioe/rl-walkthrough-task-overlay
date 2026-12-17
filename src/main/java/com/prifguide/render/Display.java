@@ -5,7 +5,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public enum Display {
-    HUD("Guidance overlay"), INSTRUCTION("HUD instructions"), QUEST_ITEMS("Required quest items"),
+    HUD("Guidance overlay"), LEDGER("Ledger HUD"), INSTRUCTION("HUD instructions"),
+    QUEST_ITEMS("Required quest items"), QUEST_WIDE("Quest-wide items on Ledger"),
     XP("Skill progress"), GP("Coin progress"),
     POINTS("Arena points"), COUNTS("Item and combat goals"),
     TRIP("Laps and tickets"), SUPPLIES("Food and gear"), RISK("PvP reminders"),

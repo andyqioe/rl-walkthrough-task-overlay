@@ -31,7 +31,7 @@ public final class View {
     final boolean followingQuest;
     final HelperStatus helperStatus;
     final List<QuestItem> questItems;
-    final String title, instruction;
+    final String title, instruction, action;
     final Waypoint waypoint;
     final WorldPoint sceneTarget;
     final Set<String> done;
@@ -72,6 +72,7 @@ public final class View {
         questItems = followingQuest && show.contains(Display.QUEST_ITEMS) ? quest.items : List.of();
         title = followingQuest ? quest.name : step.title;
         instruction = followingQuest ? quest.instruction : step.instruction;
+        action = followingQuest ? quest.action : instruction;
         waypoint = followingQuest ? quest.waypoint : step.waypoint;
         // A live target already uses this scene's coordinates, even inside a rotated room.
         if (waypoint == null || f.point == null) sceneTarget = null;

@@ -61,20 +61,32 @@ class QuestHelperBridgeTest {
         public boolean check(Client client) { return met; }
     }
 
+    public static class Food extends Item {
+        Food(String text) { super(text); }
+        public int getId() { return 1985; }
+        public int getQuantity() { return 1; }
+    }
+
     private final Plugin plugin = new Plugin();
 
     @Test void stepItemsTakePriorityAndRefreshWithoutCarryingOverOldChecks() throws Exception {
         Detailed step = new Detailed();
         Item gloves = new Item("1 x <col=ffffff>Gloves</col>");
         gloves.equipped = true;
+        Item questGloves = new Item("1 x Gloves (equip)");
+        questGloves.equipped = true;
         Item egg = new Item("1 x Egg");
-        plugin.selected.items = List.of(egg, gloves);
+        plugin.selected.items = List.of(egg, questGloves);
         step.requirements = List.of(new Object(), gloves);
         plugin.selected.current.active = step;
         QuestHelperBridge bridge = new QuestHelperBridge(null);
         QuestGuidance first = bridge.read(plugin, true);
         assertEquals(2, first.items.size());
         assertEquals("1 x Gloves (equip)", first.items.get(0).label);
+        assertTrue(first.items.get(0).mustBeEquipped);
+        assertEquals(-1, first.items.get(0).itemId);
+        assertEquals(0, first.items.get(0).quantity);
+        assertEquals("1 x Gloves", first.items.get(0).name);
         assertEquals(QuestItem.Scope.STEP, first.items.get(0).scope);
         assertEquals(QuestItem.Status.MISSING, first.items.get(0).status);
         assertEquals(QuestItem.Scope.QUEST, first.items.get(1).scope);
@@ -87,6 +99,36 @@ class QuestHelperBridgeTest {
         assertThrows(UnsupportedOperationException.class, updated.items::clear);
         plugin.selected = new Quest();
         assertTrue(bridge.read(plugin, true).items.isEmpty());
+    }
+
+    @Test void itemMetadataIsOptionalAndNeverChangesTheRequirementCheck() throws Exception {
+        Item cheese = new Food("1 x <col=ffffff>Cheese</col> (multiple if you mess up)") {
+            @Override public boolean check(Client client) { throw new IllegalStateException(); }
+        };
+        Item note = new Food("Some food") {
+            @Override public boolean isActualItem() { return false; }
+        };
+        Item invalid = new Food("Unknown") {
+            @Override public int getId() { return -1; }
+            @Override public int getQuantity() { throw new IllegalStateException(); }
+        };
+        invalid.met = true;
+        plugin.selected.items = List.of(cheese, note, invalid);
+        List<QuestItem> items = QuestHelperBridge.read(plugin).items;
+        assertEquals(3, items.size());
+        assertEquals("1 x Cheese (multiple if you mess up)", items.get(0).label);
+        assertEquals("Cheese (multiple if you mess up)", items.get(0).name);
+        assertEquals(1985, items.get(0).itemId);
+        assertEquals(1, items.get(0).quantity);
+        assertFalse(items.get(0).mustBeEquipped);
+        assertEquals(QuestItem.Status.UNKNOWN, items.get(0).status);
+        assertEquals(QuestItem.Status.UNKNOWN, items.get(1).status);
+        assertEquals(QuestItem.Status.MET, items.get(2).status);
+        for (QuestItem item : items.subList(1, 3)) {
+            assertEquals(-1, item.itemId);
+            assertEquals(0, item.quantity);
+            assertEquals(item.label, item.name);
+        }
     }
 
     @Test void unavailableItemChecksLeaveInstructionsAndNavigationIntact() throws Exception {
@@ -115,12 +157,14 @@ class QuestHelperBridgeTest {
         QuestGuidance first = QuestHelperBridge.read(plugin);
         assertEquals("Cook's Assistant", first.name);
         assertEquals("Read the diary. Talk to the Cook.", first.instruction);
+        assertEquals("Talk to the Cook.", first.action);
         assertEquals("Cook", first.waypoint.label);
         assertEquals(KITCHEN, first.waypoint.tile);
         leaf.target = KITCHEN.dz(2);
         leaf.overlay = List.of(" <col=ff0000>Climb</col><br>upstairs. ", "", "Find   the egg.");
         QuestGuidance second = QuestHelperBridge.read(plugin);
         assertEquals("Read the diary. Climb upstairs. Find the egg.", second.instruction);
+        assertEquals("Climb upstairs. Find the egg.", second.action);
         assertEquals(KITCHEN.dz(2), second.waypoint.tile);
         assertEquals(KITCHEN, first.waypoint.tile);
         parent.active = new Step();
@@ -162,6 +206,7 @@ class QuestHelperBridgeTest {
         plugin.selected.current.active = null;
         QuestGuidance waiting = QuestHelperBridge.read(plugin);
         assertEquals("Read the diary.", waiting.instruction);
+        assertEquals(waiting.instruction, waiting.action);
         assertNull(waiting.waypoint);
         plugin.selected.current = null;
         assertEquals("Cook's Assistant", QuestHelperBridge.read(plugin).name);

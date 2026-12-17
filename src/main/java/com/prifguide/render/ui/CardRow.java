@@ -2,6 +2,7 @@ package com.prifguide.render.ui;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Objects;
 
@@ -104,5 +105,28 @@ public abstract class CardRow {
         }
 
         @Override public int hashCode() { return items.hashCode(); }
+    }
+
+    /** A Ledger item. The stable sprite reference changes when a pending image becomes available. */
+    public static final class Item extends CardRow {
+        public enum Mark { TICK, CIRCLE, DOT }
+        final String name, status;
+        final Mark mark;
+        final BufferedImage icon;
+
+        public Item(String name, String status, Mark mark, BufferedImage icon) {
+            this.name = name;
+            this.status = status;
+            this.mark = mark;
+            this.icon = icon;
+        }
+
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof Item)) return false;
+            Item row = (Item) other;
+            return name.equals(row.name) && status.equals(row.status) && mark == row.mark && icon == row.icon;
+        }
+
+        @Override public int hashCode() { return Objects.hash(name, status, mark, icon); }
     }
 }

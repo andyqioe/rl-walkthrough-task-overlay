@@ -17,7 +17,7 @@ import static com.prifguide.render.ui.Theme.*;
 
 /** One surface and its last rendered image, owned by the drawing thread. */
 public final class CardRenderer {
-    public enum Surface { OVERLAY, INSET }
+    public enum Surface { OVERLAY, INSET, LEDGER }
 
     private final BufferedImage metrics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
     private final int baseWidth;
@@ -51,6 +51,7 @@ public final class CardRenderer {
         Graphics2D measure = metrics.createGraphics();
         try {
             prepare(measure);
+            if (surface == Surface.LEDGER) return new LedgerLayout(measure, width, style).paint(rows);
             Layout layout = new Layout(measure, width, surface, style);
             int from = 0;
             for (int i = 0; i <= rows.size(); i++) {

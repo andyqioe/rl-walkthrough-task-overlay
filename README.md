@@ -2,11 +2,19 @@
 
 A local RuneLite plugin for the [Ultimate Ironman walkthrough to Prifddinas](https://oldschool.runescape.wiki/w/Guide:Ultimate_Ironman_Walkthrough_Guide_To_Prifddinas#Wilderness_Agility). Follow 14 chapters from Wilderness Agility through the PvM epilogue, including the optional Sailing route. The sidebar has 751 chapter tasks and 47 Wilderness extras. Some guide checkboxes are split into smaller stops, purchases and goals.
 
-![Tide, Pearl and Prism drawn by the plugin with sample data](docs/glass.png)
+## Ledger HUD
+
+The default overlay pairs gold RuneScape Bold headings with sans-serif instructions and counters. It shows the next action and unfinished goals. At the Mage Training Arena, the active room's points appear above XP remaining. Open **Show details** in the sidebar for full directions and all balances.
+
+![Ledger showing a Witch's House step with one missing item, one ready and one equipped](docs/ledger.png)
+
+**Prif Guide → Display → Ledger HUD** switches between Ledger and the glass HUD. **Text only** takes precedence over both layouts. RuneLite saves these settings in the active profile.
 
 ## Choose a glass theme
 
-Open **Prif Guide → Display → Glass theme** and select a theme. The HUD, sidebar, scene label and path colors update together. RuneLite saves the choice in the active configuration profile. Switching themes preserves your checklist, text-only mode, font size and visibility choices.
+Open **Prif Guide → Display → Glass theme** to style the sidebar, scene label and path. Ledger keeps its teal background. Turn off **Ledger HUD** to use the selected glass theme on the overlay too.
+
+![Tide, Pearl and Prism drawn by the plugin with sample data](docs/glass.png)
 
 | Theme | During play |
 |---|---|
@@ -25,7 +33,7 @@ For a fresh checkout, install JDK 17 and Maven 3.9, then run `mvn clean package`
 1. Open the **mountain icon** in the right sidebar. Log in to load your character's checklist. If needed, search RuneLite's plugin list for **Prif Guide**.
 2. Open **Route → Chapters** and pick a chapter. For the Mage Training Arena and 43 Prayer, select **MTA & Protect Melee**. Each chapter shows its checked count and opens at the first unfinished task. A completed chapter opens at its first task. **Extras** contains the Wilderness alternatives and optional grinds.
 3. Select a task name for directions. Click its checkbox to finish it, then click again to reopen it. Use the arrows to move between steps and chapters without changing checkmarks. **Check and continue** finishes the current task and advances. **Mark unfinished** reopens it.
-4. Open **Display** to control the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links. Enable **Text only** to remove the backgrounds and bars from the overlay and destination label. Numeric progress stays visible. **Font size** sets the overlay body text from 11 to 20 px and scales the headings, meters and scene label with it. The sidebar keeps its own size. **Restore all visuals** returns to Tide at 13 px with backgrounds and all visibility options enabled.
+4. Open **Display** to control the overlay, instructions, meters, supply checks, risk reminders, paths, labels, highlights, map markers, completed tasks and links. Enable **Text only** to remove the backgrounds, icons and bars from the overlay and destination label. Numeric progress stays visible. **Font size** sets the overlay body text from 11 to 20 px and scales the headings, meters and scene label with it. The sidebar keeps its own size. **Restore all visuals** returns to Ledger with Tide at 13 px and all visibility options enabled.
 5. In **Wilderness Agility**, select **Run the course** to change the lap target or correct a missed ticket. **Leave the course now** points to the exit even before the target. At the end, choose **Start another trip** or use **Died? Rebuild supplies** after a death.
 
 ![RuneLite sidebar and game overlays rendered with sample data](docs/preview.png)
@@ -57,6 +65,8 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 
 **Required now** shows the active step’s items and quantities. When a step has no item list, **Section items** shows the matching Quest Helper section if available. **Quest items** lists other supplies for the whole quest. You may have used some of them earlier. Recommendations and optional teleports are excluded.
 
+- Ledger counts satisfied requirements across the whole step or section. **Equip** changes to **Equipped** when Quest Helper confirms the equipment check. RuneLite supplies item icons when a requirement has a single known item ID. Grouped alternatives stay together as text.
+- Turn off **Display → Quest-wide items on Ledger** for just the current step or section. The sidebar keeps the full requirements and advice.
 - **✓** means Quest Helper considers the requirement met. **○** means it is missing. **•** marks a note or an item without a reliable check. Equipment, alternatives and special storage rules use Quest Helper’s own checks.
 - The HUD shows up to four items, with the current step first and missing supplies first within each group. The sidebar shows the full list. Use **Display → Required quest items** to hide or show items on both surfaces.
 - Prif Guide can only list requirements that Quest Helper publishes. Some custom steps give directions in text alone.
@@ -82,18 +92,18 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 | [Route rules](src/main/java/com/prifguide/route) | [Step](src/main/java/com/prifguide/route/Step.java) defines notes, visits and skill targets with optional [counters](src/main/java/com/prifguide/route/Counter.java). [Route](src/main/java/com/prifguide/route/Route.java) selects the current instruction. [Journey](src/main/java/com/prifguide/route/Journey.java) tracks checks and trip progress. |
 | [RuneLite integration](src/main/java/com/prifguide/PrifGuidePlugin.java) | [RuneLiteReader](src/main/java/com/prifguide/RuneLiteReader.java) reads game values once per tick. [CharacterProgress](src/main/java/com/prifguide/CharacterProgress.java) saves changes under the character key. |
 | [Quest Helper integration](src/main/java/com/prifguide/quest) | Resolves the helper by its published name and uses [QuestManager](https://github.com/Zoinkwiz/quest-helper/blob/master/src/main/java/com/questhelper/managers/QuestManager.java) to start and stop helpers. [RuneLite quest state](https://github.com/runelite/runelite/blob/master/runelite-api/src/main/java/net/runelite/api/Quest.java) supplies completion independently. The Hub plugin stays optional and in its own class loader. |
-| [Guide display](src/main/java/com/prifguide/render) | `View` calculates progress and visibility. [GuideCard](src/main/java/com/prifguide/render/GuideCard.java) arranges text and meters for both the HUD and sidebar. RuneLite adapters handle map projections and character edits. |
+| [Guide display](src/main/java/com/prifguide/render) | `View` calculates progress and visibility. [LedgerCard](src/main/java/com/prifguide/render/LedgerCard.java) arranges the compact HUD. [GuideCard](src/main/java/com/prifguide/render/GuideCard.java) arranges the glass HUD, text-only overlay and sidebar. |
 | [Reusable UI](src/main/java/com/prifguide/render/ui) | `CardRenderer` measures, draws and caches immutable rows. `Controls` builds Swing controls. `Theme` supplies fonts, colors and highlights. This package depends only on the JDK. |
 
 To add a task, choose a permanent ID, put its destination in the relevant sites file, then add a `Step.note`, `Step.visit` or `Step.train` entry to the main route or [optional tasks](src/main/java/com/prifguide/route/Detours.java). A training step can also specify a destination. Add `tracking` for item, arena or combat targets. For quests, append `.quest(Quest.COOKS_ASSISTANT)` or the corresponding RuneLite quest. Use `.partOf(quest)` when the task also requires a separate manual check. Register new chapters in [Section](src/main/java/com/prifguide/route/Section.java) and `Route.mainRoute()`. Keep the ID when editing the wording or moving a pin. Add [route tests](src/test/java/com/prifguide/route) for the location, required level and any change of direction.
 
-To change both cards, edit the row order in `GuideCard` or the drawing in `CardRenderer`. Each surface owns its last rendered image. The HUD and scene label share an immutable `OverlayStyle`. The sidebar uses the same `GlassTheme` with a fixed font size. Hiding HUD instructions leaves the sidebar text visible. The UI package takes display values and callbacks, so adding a chapter requires no new renderer.
+Each surface caches its last rendered image. `LedgerIcons` looks up and scales sprites on the client thread. A pending sprite can load on the next tick without delaying the item text. `LedgerLayout` draws the compact rows. The HUD and scene label share an immutable `OverlayStyle`. The sidebar keeps a fixed font size and full directions when HUD instructions are hidden.
 
 ## Build and verification
 
 The project targets Java 11 bytecode and pins RuneLite 1.13.10. Run `mvn clean package` after source changes. The build puts the plugin JAR, launcher classes and runtime dependencies in `target/`. Use `mvn -Dprif.preview=true test` to regenerate `target/glass.png`, `target/glass-display.png`, `target/preview.png` and `target/chapters.png` with sample data and the Swing and overlay renderers.
 
-A clean build with Quest Helper 4.19.0 passed 157 tests, including starting and stopping quest guidance, theme switching, overlay transparency, font changes, image reuse and checking and reopening every sidebar item. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility, quest following and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
+A clean build with the installed Quest Helper JAR passed 168 tests, including Witch’s House item and equipment checks, pending sprites, font changes, theme switching, overlay transparency, image reuse and checking and reopening every sidebar item. An isolated RuneLite launch verified plugin activation and the magnet, cheese and leather glove sprites at the login screen. Five isolated runs with RuneLite’s profile manager verified all three themes, text-only mode, font size, path visibility, quest following and restored defaults. Three isolated RuneLite launches on macOS verified that a synthetic character could save all 798 checks, reopen one after restart and retain the remaining 797 on the next launch. Separate profiles retained independent lap targets and manual overrides. The recovery copy of an unreadable record also survived. No game account was used.
 
 The [advance tests](src/test/java/com/prifguide/route/QuestAdvanceTest.java) check all 218 quest-linked steps, including the 18 with independent objectives. They also cover skipped chapters, manual overrides, login and the end of a list.
 

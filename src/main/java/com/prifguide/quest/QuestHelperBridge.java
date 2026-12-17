@@ -22,7 +22,7 @@ public final class QuestHelperBridge {
         "getDefinedPoint", "getWorldPoint", "isInCutscene", "isAllowInCutscene",
         "getConfig", "highlightStyleNpcs", "highlightStyleObjects", "showMiniMapArrow",
         "getRequirements", "getItemRequirements", "getPanels", "getHideCondition", "getDisplayText",
-        "isActualItem", "mustBeEquipped", "getLogicType");
+        "isActualItem", "mustBeEquipped", "getLogicType", "getDisplayItemId", "getId", "getQuantity");
     private static final Pattern BREAKS = Pattern.compile("(?i)<br\\s*/?>");
     private static final Pattern SPACES = Pattern.compile("[\\s\\u00a0]+");
 
@@ -117,7 +117,8 @@ public final class QuestHelperBridge {
         // A conditional helper may have no active leaf between steps. Keep Stop available
         // and clear the previous target until Quest Helper supplies the next one.
         String name = questName(quest);
-        String instruction = instruction(step);
+        String action = instruction(step);
+        String instruction = action;
         // A conditional step can add context above the active instruction.
         if (root != step) {
             String context = lines(call(root, "getText"));
@@ -129,7 +130,7 @@ public final class QuestHelperBridge {
             && !Boolean.TRUE.equals(call(step, "isAllowInCutscene"));
         QuestEntity entity = cutscene ? null : QuestEntity.find(client, plugin, step);
         Waypoint waypoint = cutscene ? null : target(step, name, entity);
-        return new QuestGuidance(name, instruction, waypoint, entity,
+        return new QuestGuidance(name, instruction, action, waypoint, entity,
             includeItems ? items.read(quest, root, step) : List.of());
     }
 
