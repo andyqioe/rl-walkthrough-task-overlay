@@ -45,11 +45,13 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 - **Start Quest Helper** starts guidance for the selected unfinished quest. Use it after login or after you stop a helper. RuneLite’s quest journal determines whether the quest is finished, so manual checkmarks stay independent.
 - The switch changes to **Stop Quest Helper** while a helper is running, including one started directly in Quest Helper. Stop closes the active helper and restores your walkthrough instructions and markers. Your selection and checkmarks stay in place.
 - When Quest Helper ends on its own, the walkthrough returns automatically. Prif Guide always follows the active helper. You can still hide individual visuals in **Display**.
-- The HUD, sidebar, walking dots, destination tile, label, distance, minimap pointer and world map pin follow the active step. Selecting a different quest switches helpers. Clicking the same title resumes a stopped helper.
+- The HUD and sidebar follow the active step. Selecting a different quest switches helpers. Clicking the same title resumes a stopped helper.
+- When Quest Helper finds the NPC or object, the label follows that target and the ground tile disappears. Walking dots, distance and the minimap pointer follow the target’s position. The world map pin keeps the step’s fixed location when available.
+- Prif Guide keeps Quest Helper’s own outline when it’s visible. With **Display → Objects and NPCs** enabled, Prif Guide supplies an outline if Quest Helper has no model highlight selected. Location-only steps and targets that haven’t loaded yet use the usual tile marker.
 - When RuneLite reports that the selected quest has changed from unfinished to finished, Prif Guide checks all eligible steps for that quest and selects the next unfinished step. It skips checked steps across chapters and stays within Route or Extras. At the end of the list, it stays on the completed step.
 - If the next step is another quest, click **Start Quest Helper** when ready. Stopping the helper manually, importing past completions at login or completing a previously selected quest keeps your current selection. Manual overrides and separate objectives keep their checkmarks.
 - Hover over a title to see which helper it opens. **Check manually** means the row has a separate objective such as a diary task or a purchase. There are 218 linked steps across 154 quests and miniquests. Of those steps, 200 support automatic checks and 18 keep manual checks. Recipe for Disaster uses a separate check for each branch.
-- Steps without a target clear the old markers. Walking dots require a nearby destination on the loaded collision map. In an instance, only an unambiguous room on your plane gets a local path. Quest Helper handles NPC and object highlights, puzzles and dialogue choices.
+- Steps without a target clear the old markers. Walking dots require a nearby destination on the loaded collision map. In an instance, the path needs a live target or an unambiguous room on your plane. Quest Helper handles puzzles and dialogue choices.
 
 ### Required quest items
 
@@ -61,7 +63,7 @@ Enable [Quest Helper](https://runelite.net/plugin-hub/show/quest-helper) in Rune
 
 ## Reading the guide
 
-- **Colored dots** show a walking path on the loaded collision map. The matching tile and label mark the destination. Gold outlines identify matching objects and NPCs. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
+- **Colored dots** show a walking path on the loaded collision map. Gold outlines identify matching objects and NPCs on walkthrough steps. A minimap arrow gives the bearing to a distant pin. It becomes a dot nearby. Distance is measured in map tiles, independent of obstacles.
 - **XP** uses the current base skill XP and RuneLite's level table. In Wilderness Agility, the first milestone needs 52 Agility and 160,000 carried GP. The main goal needs 70 Agility and 10 million GP across inventory and the LMS coffer. Under **Store spare coins** or **Check both goals**, select 15m or 20m to track a stretch target.
 - **Arena points** use the visible training room or lobby balances. A dash means the value is unavailable. After Bones to Peaches unlocks, its cost comes off the remaining targets. The route defers the rune pouch and mud rune to Smithing and the optional Master wand to Slayer.
 - **Item and combat goals** use the active step’s inventory stacks or combat level. Loose inventory counts exclude supplies in the rune pouch, ship cargo and other storage. XP and inventory meters do not mark quests or purchases complete.
@@ -98,6 +100,8 @@ The [advance tests](src/test/java/com/prifguide/route/QuestAdvanceTest.java) che
 The [login tests](src/test/java/com/prifguide/route/QuestLoginTest.java) cover 200 eligible tasks across 151 distinct quest records. The scan reads up to 32 additional quest states per tick, then stops. Isolated runs with simulated game responses verified profile changes, logout, restart, manual overrides and sidebar updates.
 
 ### Repeat the Quest Helper check
+
+Quest Helper 4.19.0 keeps live targets in internal lists. If a later version makes them unavailable, Prif Guide falls back to the step’s map point. The Hub scenario simulates the moving citizen in Twilight’s Promise and an object that appears and disappears without a fixed waypoint. The [rendering tests](src/test/java/com/prifguide/quest/QuestEntityTest.java) check that the label moves with the model and leaves room for Quest Helper’s arrow.
 
 By default Maven skips one test that needs a local Hub JAR. To run it with the rest of the suite, supply the path to your installed Quest Helper JAR. When exactly one version is installed, use the following commands.
 

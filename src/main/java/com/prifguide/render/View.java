@@ -73,7 +73,10 @@ public final class View {
         title = followingQuest ? quest.name : step.title;
         instruction = followingQuest ? quest.instruction : step.instruction;
         waypoint = followingQuest ? quest.waypoint : step.waypoint;
-        sceneTarget = waypoint == null ? null : SceneTarget.resolve(world, f.point, waypoint.tile, followingQuest);
+        // A live target already uses this scene's coordinates, even inside a rotated room.
+        if (waypoint == null || f.point == null) sceneTarget = null;
+        else if (followingQuest && quest.entity != null) sceneTarget = quest.entity.tile;
+        else sceneTarget = SceneTarget.resolve(world, f.point, waypoint.tile, followingQuest);
         bearing = bearing();
         warning = warning();
         if (followingQuest) {

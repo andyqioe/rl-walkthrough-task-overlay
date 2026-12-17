@@ -14,12 +14,13 @@ import net.runelite.api.Quest;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.util.Text;
 
-/** Use the public Quest Helper API across the Plugin Hub class loader. */
+/** Read active guidance across the Plugin Hub class loader. */
 public final class QuestHelperBridge {
     public static final String PLUGIN = "com.questhelper.QuestHelperPlugin";
     private static final Set<String> GETTERS = Set.of("getQuestManager", "getSelectedQuest", "getCurrentStep", "getActiveStep",
         "getDisplayedQuestName", "getOverlayText", "getText", "getWorldTooltipText",
         "getDefinedPoint", "getWorldPoint", "isInCutscene", "isAllowInCutscene",
+        "getConfig", "highlightStyleNpcs", "highlightStyleObjects", "showMiniMapArrow",
         "getRequirements", "getItemRequirements", "getPanels", "getHideCondition", "getDisplayText",
         "isActualItem", "mustBeEquipped", "getLogicType");
     private static final Pattern BREAKS = Pattern.compile("(?i)<br\\s*/?>");
@@ -50,9 +51,11 @@ public final class QuestHelperBridge {
         return argument == Client.class && (method.getName().equals("check") || method.getName().equals("shouldDisplayText"));
     }
 
+    private final Client client;
     private final QuestItems items;
 
     public QuestHelperBridge(Client client) {
+        this.client = client;
         items = new QuestItems(client);
     }
 
@@ -124,17 +127,23 @@ public final class QuestHelperBridge {
         if (instruction.isEmpty()) instruction = "See Quest Helper for this step.";
         boolean cutscene = Boolean.TRUE.equals(call(plugin, "isInCutscene"))
             && !Boolean.TRUE.equals(call(step, "isAllowInCutscene"));
-        return new QuestGuidance(name, instruction, cutscene ? null : target(step, name),
+        QuestEntity entity = cutscene ? null : QuestEntity.find(client, plugin, step);
+        Waypoint waypoint = cutscene ? null : target(step, name, entity);
+        return new QuestGuidance(name, instruction, waypoint, entity,
             includeItems ? items.read(quest, root, step) : List.of());
     }
 
-    private static Waypoint target(Object step, String name) throws ReflectiveOperationException {
+    private Waypoint target(Object step, String name, QuestEntity entity) throws ReflectiveOperationException {
         Object point = call(step, "getDefinedPoint");
         Object tile = call(point == null ? step : point, "getWorldPoint");
-        if (!(tile instanceof WorldPoint)) return null;
-        WorldPoint world = (WorldPoint) tile;
-        if (world.getX() <= 0 || world.getY() <= 0 || world.getX() >= 16384 || world.getY() >= 16384
-            || world.getPlane() < 0 || world.getPlane() > 3) return null;
+        WorldPoint world = tile instanceof WorldPoint ? (WorldPoint) tile : null;
+        if (world == null || world.getX() <= 0 || world.getY() <= 0 || world.getX() >= 16384 || world.getY() >= 16384
+            || world.getPlane() < 0 || world.getPlane() > 3) {
+            if (entity == null) return null;
+            // Some NPC and object steps have no fixed map point at all.
+            world = client.getTopLevelWorldView().isInstance() ? WorldPoint.fromLocalInstance(client,
+                entity.npc != null ? entity.npc.getLocalLocation() : entity.object.getLocalLocation()) : entity.tile;
+        }
         String tooltip = clean(call(step, "getWorldTooltipText"));
         String label = !tooltip.isEmpty() && tooltip.length() <= 32 ? tooltip : name;
         return Waypoint.at(label.length() > 36 ? "Quest target" : label, world);

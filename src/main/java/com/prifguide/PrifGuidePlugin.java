@@ -36,6 +36,7 @@ import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.ui.overlay.outline.ModelOutlineRenderer;
 import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +51,7 @@ public final class PrifGuidePlugin extends Plugin {
     @Inject private ClientThread clientThread;
     @Inject private ClientToolbar toolbar;
     @Inject private OverlayManager overlays;
+    @Inject private ModelOutlineRenderer outlines;
     @Inject private WorldMapPointManager map;
     @Inject private ConfigManager config;
 
@@ -127,7 +129,7 @@ public final class PrifGuidePlugin extends Plugin {
 
     private final class Session {
         private final GuideOverlay hud = new GuideOverlay(PrifGuidePlugin.this);
-        private final Markers markers = new Markers(PrifGuidePlugin.this, client, map);
+        private final Markers markers = new Markers(PrifGuidePlugin.this, client, map, outlines);
         private final GuidePanel panel;
         private final NavigationButton nav;
 
@@ -268,7 +270,7 @@ public final class PrifGuidePlugin extends Plugin {
             if (progress == null || client.getGameState() != GameState.LOGGED_IN) return;
             QuestGuidance quest = readQuest();
             View view = new View(progress.journey, display, quest, client.getTopLevelWorldView(), helperStatus(quest));
-            markers.update(view);
+            markers.update(view, quest == null ? null : quest.entity);
             hud.update(view, panel.showsInstruction());
             publish(progress.profile, view);
         }

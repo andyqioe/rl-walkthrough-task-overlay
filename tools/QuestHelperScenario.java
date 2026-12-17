@@ -3,10 +3,12 @@ import com.prifguide.quest.QuestHelperBridge;
 import com.prifguide.quest.QuestItem;
 import com.prifguide.route.Route;
 import com.prifguide.route.Step;
+import com.questhelper.QuestHelperConfig;
 import com.questhelper.QuestHelperPlugin;
 import com.questhelper.managers.QuestContainerManager;
 import com.questhelper.managers.QuestManager;
 import com.questhelper.helpers.quests.cooksassistant.CooksAssistant;
+import com.questhelper.helpers.quests.twilightspromise.TwilightsPromise;
 import com.questhelper.questhelpers.QuestHelper;
 import com.questhelper.questinfo.QuestHelperQuest;
 import com.questhelper.requirements.item.ItemRequirement;
@@ -14,14 +16,27 @@ import com.questhelper.requirements.item.ItemRequirements;
 import com.questhelper.requirements.util.LogicType;
 import com.questhelper.steps.ConditionalStep;
 import com.questhelper.steps.DetailedQuestStep;
+import com.questhelper.steps.NpcStep;
+import com.questhelper.steps.ObjectStep;
 import com.questhelper.steps.QuestStep;
+import java.lang.reflect.Proxy;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import net.runelite.api.Client;
+import net.runelite.api.GameObject;
 import net.runelite.api.Item;
+import net.runelite.api.NPC;
+import net.runelite.api.Player;
 import net.runelite.api.Quest;
+import net.runelite.api.WorldView;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.events.GameObjectDespawned;
+import net.runelite.api.events.GameObjectSpawned;
+import net.runelite.api.events.NpcChanged;
+import net.runelite.api.events.NpcDespawned;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Loaded with the installed Hub JAR. Simulate selection without starting a game client. */
@@ -31,8 +46,13 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         @Override public QuestStep getCurrentStep() { return root; }
     }
 
+    private static final class Twilight extends TwilightsPromise {
+        QuestStep root;
+        @Override public QuestStep getCurrentStep() { return root; }
+    }
+
     private static final class Active extends ConditionalStep {
-        Active(Cook quest, QuestStep leaf) {
+        Active(QuestHelper quest, QuestStep leaf) {
             super(quest, leaf);
             currentStep = leaf;
             started = true;
@@ -56,7 +76,13 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
     }
 
     private final Manager manager = new Manager();
+    private final QuestHelperConfig config = stub(QuestHelperConfig.class, Map.of(
+        "highlightStyleNpcs", QuestHelperConfig.NpcHighlightStyle.OUTLINE,
+        "highlightStyleObjects", QuestHelperConfig.ObjectHighlightStyle.NONE, "showMiniMapArrow", true));
     private Cook selected;
+    private boolean cutscene;
+    @Override public boolean isInCutscene() { return cutscene; }
+    @Override public QuestHelperConfig getConfig() { return config; }
     @Override public QuestManager getQuestManager() { return manager; }
     @Override public QuestHelper getSelectedQuest() { return selected == null ? manager.active : selected; }
 
@@ -92,8 +118,92 @@ public final class QuestHelperScenario extends QuestHelperPlugin implements Call
         assertEquals(kitchen, QuestHelperBridge.read(this).waypoint.tile);
         selected = null;
         assertNull(QuestHelperBridge.read(this));
+        checkLiveTargets();
         checkLaunches();
         return null;
+    }
+
+    private void checkLiveTargets() throws Exception {
+        WorldPoint bazaar = new WorldPoint(1686, 3109, 0);
+        WorldView world = stub(WorldView.class, Map.of("getPlane", 0, "isInstance", false));
+        Player player = stub(Player.class, Map.of("getWorldView", world, "getWorldLocation", bazaar.dy(2)));
+        Client client = stub(Client.class, Map.of("getTopLevelWorldView", world, "getLocalPlayer", player));
+        QuestHelperBridge bridge = new QuestHelperBridge(client);
+        Twilight quest = new Twilight();
+        quest.setQuest(QuestHelperQuest.TWILIGHTS_PROMISE);
+        quest.loadSteps();
+        manager.active = quest;
+        NpcStep pickpocket = (NpcStep) quest.getPanels().stream().flatMap(panel -> panel.getSteps().stream())
+            .filter(step -> String.join(" ", step.getText()).contains("turquoise robes")).findFirst().orElseThrow();
+        quest.root = new Active(quest, pickpocket);
+        assertNull(bridge.read(this, false).entity);
+
+        // Let the actual helper select the citizen and update its own target list via RuneLite events.
+        Map<String, Object> position = new HashMap<>(Map.of("getId", 12929, "getWorldView", world,
+            "getWorldLocation", bazaar.dx(-1)));
+        position.put("getInteracting", null);
+        NPC citizen = stub(NPC.class, position);
+        pickpocket.onNpcChanged(new NpcChanged(citizen, null));
+        QuestGuidance first = bridge.read(this, false);
+        assertNotNull(first.entity);
+        assertSame(citizen, first.entity.npc);
+        assertTrue(first.entity.helperHighlights);
+        assertTrue(first.entity.helperArrow);
+        assertEquals(bazaar.dx(-1), first.entity.tile);
+        position.put("getWorldLocation", bazaar.dx(-2));
+        QuestGuidance moved = bridge.read(this, false);
+        assertEquals(bazaar.dx(-2), moved.entity.tile);
+        assertEquals(bazaar, moved.waypoint.tile);
+        assertEquals(bazaar.dx(-1), first.entity.tile);
+        cutscene = true;
+        QuestGuidance hidden = bridge.read(this, false);
+        assertNull(hidden.entity);
+        assertNull(hidden.waypoint);
+        cutscene = false;
+        position.put("getWorldLocation", bazaar.dz(1));
+        assertNull(bridge.read(this, false).entity);
+        position.put("getWorldLocation", bazaar);
+        pickpocket.onNpcDespawned(new NpcDespawned(citizen));
+        assertNull(bridge.read(this, false).entity);
+        assertEquals(bazaar, bridge.read(this, false).waypoint.tile);
+
+        // An ObjectStep can have no fixed coordinate. The marker should exist only while the object does.
+        ObjectStep search = new ObjectStep(quest, 50870, "Search the crate.");
+        quest.root = new Active(quest, search);
+        GameObject crate = stub(GameObject.class, Map.of("getId", 50870, "getWorldView", world,
+            "getWorldLocation", bazaar.dx(3), "getPlane", 0));
+        GameObjectSpawned spawn = new GameObjectSpawned();
+        spawn.setGameObject(crate);
+        search.onGameObjectSpawned(spawn);
+        QuestGuidance found = bridge.read(this, false);
+        assertNotNull(found.entity);
+        assertSame(crate, found.entity.object);
+        assertFalse(found.entity.helperHighlights);
+        assertEquals(bazaar.dx(3), found.entity.tile);
+        assertEquals(found.entity.tile, found.waypoint.tile);
+        GameObject nearer = stub(GameObject.class, Map.of("getId", 50870, "getWorldView", world,
+            "getWorldLocation", bazaar.dy(1), "getPlane", 0));
+        spawn.setGameObject(nearer);
+        search.onGameObjectSpawned(spawn);
+        assertSame(nearer, bridge.read(this, false).entity.object);
+        GameObjectDespawned despawn = new GameObjectDespawned();
+        despawn.setGameObject(nearer);
+        search.onGameObjectDespawned(despawn);
+        assertSame(crate, bridge.read(this, false).entity.object);
+        despawn.setGameObject(crate);
+        search.onGameObjectDespawned(despawn);
+        QuestGuidance gone = bridge.read(this, false);
+        assertNull(gone.entity);
+        assertNull(gone.waypoint);
+        manager.active = null;
+    }
+
+    private static <T> T stub(Class<T> type, Map<String, Object> values) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
+            if (method.getName().equals("equals")) return proxy == args[0];
+            if (!values.containsKey(method.getName())) throw new AssertionError(method);
+            return values.get(method.getName());
+        }));
     }
 
     private void checkItems() throws Exception {

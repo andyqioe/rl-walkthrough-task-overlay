@@ -1,6 +1,7 @@
 package com.prifguide.render;
 
 import com.prifguide.data.Waypoint;
+import com.prifguide.quest.QuestEntity;
 import com.prifguide.render.ui.GlassTheme;
 import com.prifguide.render.ui.Glyph;
 import com.prifguide.render.ui.OverlayStyle;
@@ -32,6 +33,7 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.ui.overlay.outline.ModelOutlineRenderer;
 import net.runelite.client.ui.overlay.worldmap.WorldMapPoint;
 import net.runelite.client.ui.overlay.worldmap.WorldMapPointManager;
 
@@ -40,6 +42,7 @@ public final class Markers extends Overlay {
     private static final Color HULL_FILL = new Color(255, 203, 114, 45);
     private final Client client;
     private final WorldMapPointManager map;
+    private final ModelOutlineRenderer outlines;
     private final WalkPath pathfinder = new WalkPath();
     private WorldMapPoint pin;
     private View view;
@@ -47,12 +50,18 @@ public final class Markers extends Overlay {
     private List<WorldPoint> trail = List.of();
     private TileObject object;
     private NPC npc;
+    private QuestEntity entity;
     public final Overlay minimap;
 
     public Markers(Plugin plugin, Client client, WorldMapPointManager map) {
+        this(plugin, client, map, null);
+    }
+
+    public Markers(Plugin plugin, Client client, WorldMapPointManager map, ModelOutlineRenderer outlines) {
         super(plugin);
         this.client = client;
         this.map = map;
+        this.outlines = outlines;
         setPosition(OverlayPosition.DYNAMIC);
         setLayer(OverlayLayer.ABOVE_SCENE);
         minimap = new Overlay(plugin) {
@@ -66,8 +75,13 @@ public final class Markers extends Overlay {
     }
 
     public void update(View v) {
+        update(v, null);
+    }
+
+    public void update(View v, QuestEntity entity) {
         View previous = view;
         view = v;
+        this.entity = entity;
         object = null;
         npc = null;
         trail = List.of();
@@ -99,7 +113,8 @@ public final class Markers extends Overlay {
         if ((!highlight && !walk) || !active()) return;
         WorldView world = client.getTopLevelWorldView();
         if (walk) {
-            trail = pathDots(pathfinder.find(world, v.facts.point, target), target, v.show.contains(Display.TILE));
+            trail = pathDots(pathfinder.find(world, v.facts.point, target), target,
+                entity != null || v.show.contains(Display.TILE));
         }
         if (!highlight) return;
         if (waypoint.hasNpcs()) {
@@ -113,9 +128,9 @@ public final class Markers extends Overlay {
         if (!waypoint.objects.isEmpty()) object = findObject(world, waypoint, target);
     }
 
-    static List<WorldPoint> pathDots(List<WorldPoint> path, WorldPoint target, boolean showTile) {
+    static List<WorldPoint> pathDots(List<WorldPoint> path, WorldPoint target, boolean marked) {
         int last = path.size() - 1;
-        return showTile && last >= 0 && target.equals(path.get(last)) ? path.subList(0, last) : path;
+        return marked && last >= 0 && target.equals(path.get(last)) ? path.subList(0, last) : path;
     }
 
     private boolean active() {
@@ -148,8 +163,7 @@ public final class Markers extends Overlay {
         return null;
     }
 
-    private Shape hull() {
-        if (npc != null) return npc.getConvexHull();
+    private static Shape hull(TileObject object) {
         if (object instanceof GameObject) return ((GameObject) object).getConvexHull();
         if (object instanceof WallObject) return ((WallObject) object).getConvexHull();
         if (object instanceof GroundObject) return ((GroundObject) object).getConvexHull();
@@ -158,11 +172,9 @@ public final class Markers extends Overlay {
     }
 
     @Override public Dimension render(Graphics2D graphics) {
-        if (view == null || (trail.isEmpty() && npc == null && object == null
+        if (view == null || (trail.isEmpty() && npc == null && object == null && entity == null
             && !view.show.contains(Display.TILE) && label == null) || !active()) return null;
         WorldView world = client.getTopLevelWorldView();
-        LocalPoint local = LocalPoint.fromWorld(world, view.sceneTarget);
-        if (local == null) return null;
         Graphics2D g = Theme.copy(graphics);
         try {
             GlassTheme theme = view.style.theme;
@@ -178,16 +190,44 @@ public final class Markers extends Overlay {
                     g.fillOval(dot.getX() - 3, dot.getY() - 3, 6, 6);
                 }
             }
+            if (entity != null) {
+                drawQuestEntity(g, theme);
+                return null;
+            }
+            LocalPoint local = LocalPoint.fromWorld(world, view.sceneTarget);
+            if (local == null) return null;
             if (view.show.contains(Display.TILE)) {
                 Theme.highlight(g, Perspective.getCanvasTilePoly(client, local), theme.tileFill, theme.path);
             }
-            Theme.highlight(g, hull(), HULL_FILL, Theme.GOLD);
+            Theme.highlight(g, npc != null ? npc.getConvexHull() : hull(object), HULL_FILL, Theme.GOLD);
             if (label != null) {
                 Point p = Perspective.localToCanvas(client, local, world.getPlane(), 55);
                 if (p != null) g.drawImage(label, p.getX() - label.getWidth() / 2, p.getY() - label.getHeight(), null);
             }
         } finally { g.dispose(); }
         return null;
+    }
+
+    private void drawQuestEntity(Graphics2D g, GlassTheme theme) {
+        // Keep the native outline when enabled. Otherwise follow the same model ourselves.
+        boolean highlight = view.show.contains(Display.HIGHLIGHT) && !entity.helperHighlights;
+        if (!highlight && label == null) return;
+        if (entity.npc != null && entity.npc.getId() < 0) return;
+        if (highlight && outlines != null) {
+            if (entity.npc != null) outlines.drawOutline(entity.npc, 3, theme.path, 2);
+            else outlines.drawOutline(entity.object, 3, theme.path, 2);
+        }
+        if (label == null && outlines != null) return;
+        Shape shape = entity.npc != null ? entity.npc.getConvexHull() : entity.object.getClickbox();
+        if (shape == null && entity.object != null) shape = hull(entity.object);
+        if (shape == null) return;
+        if (highlight && outlines == null) Theme.highlight(g, shape, theme.tileFill, theme.path);
+        if (label != null) {
+            Rectangle2D bounds = shape.getBounds2D();
+            int x = (int) bounds.getCenterX() - label.getWidth() / 2;
+            int y = (int) bounds.getMinY() - label.getHeight() - (entity.helperArrow ? 44 : 6);
+            g.drawImage(label, x, y, null);
+        }
     }
 
     static BufferedImage labelImage(String text, OverlayStyle style) {
